@@ -4,7 +4,7 @@ import AboutSection from '@/components/AboutSection';
 import GameGuide from '@/components/GameGuide';
 import OrderGuide from '@/components/OrderGuide';
 import MenuSection from '@/components/MenuSection';
-import TestimonialSlider from '@/components/TestimonialSlider';
+import FrozenSection from '@/components/FrozenSection';
 import ReviewSection from '@/components/ReviewSection';
 
 export const metadata: Metadata = {
@@ -20,6 +20,7 @@ export default function Home() {
       <AboutSection />
       <OrderGuide />
       <MenuSection isDashboard={true} />
+      <FrozenSection />
       <GameGuide />
       <ReviewSection />
     </>

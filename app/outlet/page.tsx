@@ -1,6 +1,6 @@
 import { Metadata } from 'next';
 import Link from 'next/link';
-import { createClient } from '@/utils/supabase/server';
+import { getPublicOutlets } from '@/lib/data/public';
 
 export const metadata: Metadata = {
   title: 'Daftar Outlet | Svarga Dimsum',
@@ -8,13 +8,12 @@ export const metadata: Metadata = {
 };
 
 export default async function OutletListPage() {
-  const supabase = await createClient();
-  const { data: outlets } = await supabase.from('outlets').select('*').eq('is_active', true).order('sort_order', { ascending: true });
+  const outlets = await getPublicOutlets();
 
   return (
     <>
       <h1 className="sr-only">Daftar Outlet Cabang Svarga Dimsum</h1>
-      <style>{`
+      <style suppressHydrationWarning>{`
         .outlet-card-modern {
           background: white;
           border-radius: 24px;
@@ -60,7 +59,7 @@ export default async function OutletListPage() {
           border-bottom: 1px solid #f0f0f0;
         }
       `}</style>
-      <section style={{ paddingTop: '8rem', paddingBottom: '6rem', paddingLeft: '5%', paddingRight: '5%', background: '#FFFDF9', minHeight: '100vh' }}>
+      <section style={{ paddingTop: '8rem', paddingBottom: '6rem', paddingLeft: '5%', paddingRight: '5%', background: '#FFFDF9', minHeight: '100dvh' }}>
         <div style={{ textAlign: 'center', marginBottom: '4rem' }}>
           <h2 style={{ fontSize: '3rem', color: '#2B1717', marginBottom: '1rem', fontWeight: 800, letterSpacing: '-0.5px' }}>Cabang Kami</h2>
           <p style={{ color: '#666', fontSize: '1.15rem', maxWidth: '650px', margin: '0 auto', lineHeight: 1.6 }}>
@@ -72,10 +71,12 @@ export default async function OutletListPage() {
           {(outlets || []).map((outlet) => (
             <div key={outlet.slug} className="outlet-card-modern">
               <div className="img-wrapper">
-                <img 
-                  src={outlet.image} 
-                  alt={outlet.name} 
-                  style={{ width: '100%', height: '100%', objectFit: 'contain', borderRadius: '12px' }} 
+                <img
+                  src={outlet.image || '/img/DimsumMentai.jpeg'}
+                  alt={outlet.name}
+                  loading="lazy"
+                  decoding="async"
+                  style={{ width: '100%', height: '100%', objectFit: 'contain', borderRadius: '12px' }}
                 />
               </div>
               <div style={{ padding: '2rem', flex: 1, display: 'flex', flexDirection: 'column' }}>

@@ -1,11 +1,12 @@
 import { NextResponse } from 'next/server';
-import { createClient } from '@/utils/supabase/server';
+import { getGameClient } from '@/lib/game/server';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
   try {
-    const supabase = await createClient();
+    const supabase = getGameClient();
+
     const { data, error } = await supabase
       .from('game_daily_winners')
       .select('id, tanggal, nama, voucher_code, waktu_menang')
@@ -17,8 +18,8 @@ export async function GET() {
     }
 
     return NextResponse.json({ winners: data || [] });
-
   } catch (error) {
+    console.error('Game winners error:', error);
     return NextResponse.json({ winners: [] });
   }
 }

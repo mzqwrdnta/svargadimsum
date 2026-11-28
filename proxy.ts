@@ -8,12 +8,11 @@ export async function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     /*
-     * Match all request paths except for the ones starting with:
-     * - _next/static (static files)
-     * - _next/image (image optimization files)
-     * - favicon.ico (favicon file)
-     * Feel free to modify this pattern to include more paths.
+     * Only run Supabase auth session refresh/check on admin routes and authenticated upload API.
+     * Public pages & public APIs don't require auth checks, saving 2-4s of proxy roundtrip time.
      */
-    '/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+    '/admin/:path*',
+    '/api/admin/:path*',
+    '/api/upload',
   ],
 }

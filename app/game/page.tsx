@@ -1,7 +1,19 @@
 import { Metadata } from 'next';
-import MemoryGame from '@/components/MemoryGame';
 import Link from 'next/link';
-import { createClient } from '@/utils/supabase/server';
+import './game.css';
+import MemoryGame, { type PublicGameConfig, type WinnerItem } from '@/components/MemoryGame';
+import {
+  DEFAULT_GAME_SCHEDULE,
+  formatClock,
+  getGameClient,
+  getSchedule,
+  getWibDateKey,
+  isGameActive,
+  isWithinSchedule,
+  readGameSettings,
+  resolveGameConfig,
+} from '@/lib/game/server';
+import { getPublicSiteSettings } from '@/lib/data/public';
 
 export const metadata: Metadata = {
   title: 'Memory Game | Svarga Dimsum',
@@ -11,19 +23,75 @@ export const metadata: Metadata = {
 export const dynamic = 'force-dynamic';
 
 export default async function GamePage() {
-  const supabase = await createClient();
+  let settingsObj: Record<string, string> = {};
+  let todayWinners: WinnerItem[] = [];
+  let todayPlayersCount = 0;
 
-  const { data: settings } = await supabase.from('game_settings').select('*');
-  const settingsObj = settings?.reduce((acc: any, s: any) => { acc[s.key] = s.value; return acc; }, {}) || {};
+  try {
+    const supabase = getGameClient();
+    const today = getWibDateKey();
+    const [loadedSettings, winnersRes, playersRes] = await Promise.all([
+      readGameSettings(supabase),
+      supabase
+        .from('game_daily_winners')
+        .select('nama, waktu_menang')
+        .eq('tanggal', today)
+        .order('waktu_menang', { ascending: true }),
+      supabase
+        .from('game_players')
+        .select('*', { count: 'exact', head: true })
+        .eq('play_date', today),
+    ]);
+    settingsObj = loadedSettings;
+    todayWinners = (winnersRes.data || []).map((w) => ({
+      nama: w.nama,
+      waktu: w.waktu_menang,
+    }));
+    todayPlayersCount = playersRes.count ?? 0;
+  } catch (err) {
+    console.warn('GamePage initial load fallback:', err instanceof Error ? err.message : err);
+  }
 
-  const gameActive = settingsObj.game_active === 'true';
-  const difficulty = settingsObj.game_difficulty || 'medium';
-  const maxWinners = settingsObj.game_max_winners || '1';
-  const startHour = settingsObj.game_start_hour || '01:00';
-  const endHour = settingsObj.game_end_hour || '05:00';
-  const timer = settingsObj.game_timer || (difficulty === 'easy' ? '60' : difficulty === 'hard' ? '30' : '45');
-  const lives = settingsObj.game_lives || '3';
-  const pairs = settingsObj.game_pairs || (difficulty === 'easy' ? '4' : difficulty === 'hard' ? '8' : '6');
+  const siteSettings = await getPublicSiteSettings();
+  const contactInfo = (siteSettings.contact_info as { phone?: string } | undefined) || {};
+  const adminWhatsapp = contactInfo.phone || '6285213963005';
+
+  const activeFlag = isGameActive(settingsObj);
+  const inSchedule = isWithinSchedule(settingsObj);
+  const { start, end } = getSchedule(settingsObj);
+  const startHour = settingsObj.game_start_hour || DEFAULT_GAME_SCHEDULE.start;
+  const endHour = settingsObj.game_end_hour || DEFAULT_GAME_SCHEDULE.end;
+
+  const config = resolveGameConfig(settingsObj);
+  const { difficulty, timer, lives, pairs, maxWinners, maxPlayers } = config;
+
+  let initialStatus: 'OPEN' | 'CLOSED' | 'WINNER_EXISTS' = 'OPEN';
+  let initialMessage = '';
+
+  if (!activeFlag) {
+    initialStatus = 'CLOSED';
+    initialMessage = 'Game sedang tidak aktif.';
+  } else if (!inSchedule) {
+    initialStatus = 'CLOSED';
+    initialMessage = `Game aktif jam ${formatClock(start)} - ${formatClock(end)} WIB.`;
+  } else if (todayWinners.length >= maxWinners) {
+    initialStatus = 'WINNER_EXISTS';
+    initialMessage = `Kuota ${maxWinners} pemenang hari ini sudah terpenuhi.`;
+  } else if (todayPlayersCount >= maxPlayers) {
+    initialStatus = 'CLOSED';
+    initialMessage = 'Kuota pemain hari ini sudah penuh. Coba lagi besok!';
+  }
+
+  const initialConfig: PublicGameConfig = {
+    difficulty,
+    timer,
+    lives,
+    pairs,
+    maxWinners,
+    currentWinners: todayWinners.length,
+    maxPlayers,
+    currentPlayers: todayPlayersCount,
+  };
 
   const diffLabel = difficulty === 'easy' ? 'Mudah' : difficulty === 'hard' ? 'Sulit' : 'Sedang';
   const diffColor = difficulty === 'easy' ? '#10b981' : difficulty === 'hard' ? '#ef4444' : '#f59e0b';
@@ -31,45 +99,6 @@ export default async function GamePage() {
   return (
     <>
       <h1 className="sr-only">Memory Game Svarga Dimsum</h1>
-      <style>{`
-        .game-page-container { padding: 10rem 5% 6rem; background: #FFFDF9; min-height: 100vh; }
-        .back-link-game {
-          display: inline-flex; align-items: center; gap: 8px; color: #666; text-decoration: none;
-          font-size: 1rem; font-weight: 600; padding: 0.8rem 1.5rem; background: white;
-          border-radius: 50px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); transition: all 0.3s; margin-bottom: 3rem;
-        }
-        .back-link-game:hover { transform: translateX(-5px); color: #FF6B35; }
-        .game-header { text-align: center; margin-bottom: 4rem; }
-        .game-header h2 { font-size: 3.5rem; color: #2B1717; font-weight: 900; letter-spacing: -1.5px; margin-bottom: 1.5rem; }
-        .game-header h2 span { color: #FF6B35; }
-        .game-header p { color: #666; font-size: 1.2rem; max-width: 700px; margin: 0 auto; line-height: 1.7; }
-        .game-meta-bar {
-          display: flex; justify-content: center; gap: 24px; margin-top: 2rem; flex-wrap: wrap;
-        }
-        .meta-chip {
-          display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px;
-          background: white; border-radius: 50px; font-size: 0.85rem; font-weight: 600;
-          box-shadow: 0 2px 8px rgba(0,0,0,0.05);
-        }
-        .guide-grid {
-          display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-          gap: 2rem; margin-top: 5rem; max-width: 1200px; margin-left: auto; margin-right: auto;
-        }
-        .guide-card {
-          background: white; padding: 2.5rem; border-radius: 30px;
-          box-shadow: 0 10px 30px rgba(0,0,0,0.03); border: 1px solid #eee;
-        }
-        .guide-card h3 { font-size: 1.3rem; font-weight: 800; color: #2B1717; margin-bottom: 1.5rem; display: flex; align-items: center; gap: 12px; }
-        .guide-card h3 i { color: #FF6B35; }
-        .guide-card ul { list-style: none; padding: 0; margin: 0; }
-        .guide-card li { margin-bottom: 1rem; color: #666; display: flex; gap: 10px; line-height: 1.5; }
-        .guide-card li::before { content: '•'; color: #FF6B35; font-weight: bold; }
-        @media (max-width: 768px) {
-          .game-header h2 { font-size: 2.5rem; }
-          .game-page-container { padding-top: 8rem; }
-          .game-meta-bar { gap: 10px; }
-        }
-      `}</style>
 
       <section className="game-page-container">
         <div style={{ maxWidth: '1200px', margin: '0 auto' }}>
@@ -80,12 +109,16 @@ export default async function GamePage() {
           <div className="game-header">
             <h2>Uji Ingatanmu, <span>Dapatkan Diskon!</span></h2>
             <p>
-              Cocokkan semua kartu dimsum secepat mungkin untuk memenangkan kode voucher spesial!
+              Cocokkan semua {pairs} pasangan kartu dimsum secepat mungkin untuk memenangkan kode voucher spesial!
             </p>
             <div className="game-meta-bar">
               <div className="meta-chip">
                 <i className="fas fa-signal" style={{ color: diffColor }}></i>
                 Level: <span style={{ color: diffColor }}>{diffLabel}</span>
+              </div>
+              <div className="meta-chip">
+                <i className="fas fa-th" style={{ color: '#FF6B35' }}></i>
+                {pairs} pasang ({pairs * 2} kartu)
               </div>
               <div className="meta-chip">
                 <i className="fas fa-clock" style={{ color: '#3b82f6' }}></i>
@@ -103,20 +136,33 @@ export default async function GamePage() {
                 <i className="fas fa-calendar" style={{ color: '#8b5cf6' }}></i>
                 {startHour} - {endHour} WIB
               </div>
+              {!activeFlag && (
+                <div className="meta-chip" style={{ background: '#fef2f2', color: '#ef4444' }}>
+                  <i className="fas fa-lock"></i> Game sedang tidak aktif
+                </div>
+              )}
             </div>
           </div>
 
-          <MemoryGame />
+          <MemoryGame
+            initialStatus={initialStatus}
+            initialMessage={initialMessage}
+            initialConfig={initialConfig}
+            initialTodayWinners={todayWinners}
+            adminWhatsapp={adminWhatsapp}
+          />
 
           <div className="guide-grid">
             <div className="guide-card">
               <h3><i className="fas fa-book-open"></i> Aturan Main</h3>
               <ul>
                 <li>Kamu memiliki {lives} kesempatan (nyawa) setiap harinya.</li>
-                <li>Setiap sesi permainan dibatasi waktu {timer} detik.</li>
+                <li>Setiap ronde dibatasi waktu {timer} detik.</li>
                 <li>Jika waktu habis sebelum semua kartu terbuka, nyawa berkurang 1.</li>
                 <li>Jika nyawa habis, kamu harus menunggu besok untuk bermain lagi.</li>
                 <li>Hanya {maxWinners} pemenang yang bisa menang setiap hari.</li>
+                <li>Maksimal {maxPlayers} pemain bisa mulai bermain setiap hari.</li>
+                <li>Satu nomor WhatsApp hanya bisa bermain satu kali per hari.</li>
               </ul>
             </div>
             <div className="guide-card">

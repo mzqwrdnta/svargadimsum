@@ -1,29 +1,32 @@
 import FooterOutletSlider from './FooterOutletSlider';
 import Link from 'next/link';
-import { createClient } from '@/utils/supabase/server';
+import { getPublicOutlets, getPublicSiteSettings } from '@/lib/data/public';
+import { normalizeFrozenConfig } from '@/lib/frozen';
+import { resolveOutletPhone } from '@/lib/order';
 
 export default async function Footer() {
-  const supabase = await createClient();
-  const { data: outlets } = await supabase.from('outlets').select('*').eq('is_active', true).order('sort_order', { ascending: true });
-  const { data: settings } = await supabase.from('site_settings').select('*');
+  const [outlets, settingsObj] = await Promise.all([
+    getPublicOutlets(),
+    getPublicSiteSettings(),
+  ]);
 
-  const settingsObj = settings?.reduce((acc, curr) => {
-    acc[curr.key] = curr.value;
-    return acc;
-  }, {}) || {};
-
-  const contactInfo = settingsObj.contact_info || { address: 'Jl. Raya Abdul Gani No.2 Blok B, Depok', phone: '+62 852-1396-3005', email: 'hello@svargadimsum.com' };
-  const socialLinks = settingsObj.social_links || [
+  const contactInfo = (settingsObj.contact_info as { address?: string; phone?: string; email?: string } | undefined) || {
+    address: 'Jl. Raya Abdul Gani No.2 Blok B, Depok',
+    phone: '+62 852-1396-3005',
+    email: 'hello@svargadimsum.com',
+  };
+  const socialLinks = (settingsObj.social_links as Array<{ name: string; url: string; icon?: string }> | undefined) || [
     { name: 'Instagram', url: 'https://www.instagram.com/svarga.foodies/', icon: 'fa-instagram' },
-    { name: 'WhatsApp', url: 'https://wa.me/6285213963005', icon: 'fa-whatsapp' }
+    { name: 'WhatsApp', url: `https://wa.me/${resolveOutletPhone({ phone: contactInfo.phone })}`, icon: 'fa-whatsapp' },
   ];
+  const frozenConfig = normalizeFrozenConfig(settingsObj.frozen_config);
 
-  const instagramLink = socialLinks.find((l: any) => l.name.toLowerCase().includes('instagram'))?.url || 'https://www.instagram.com/svarga.foodies/';
-  const whatsappLink = socialLinks.find((l: any) => l.name.toLowerCase().includes('whatsapp'))?.url || 'https://wa.me/6285213963005';
+  const instagramLink = socialLinks.find((l) => l.name.toLowerCase().includes('instagram'))?.url || 'https://www.instagram.com/svarga.foodies/';
+  const whatsappLink = socialLinks.find((l) => l.name.toLowerCase().includes('whatsapp'))?.url || `https://wa.me/${resolveOutletPhone({ phone: contactInfo.phone })}`;
 
   return (
     <footer className="modern-footer" id="kontak">
-      <style>{`
+      <style suppressHydrationWarning>{`
         .modern-footer {
           background: #ffffff;
           padding: 6rem 5% 2rem;
@@ -165,6 +168,9 @@ export default async function Footer() {
           <ul className="footer-links">
             <li><Link href="/">Home</Link></li>
             <li><Link href="/menu">Menu</Link></li>
+            {frozenConfig.showInNav && (
+              <li><Link href="/frozen">{frozenConfig.navLabel}</Link></li>
+            )}
             <li><Link href="/outlet">Outlet</Link></li>
             <li><Link href="/kontak">Kontak</Link></li>
           </ul>

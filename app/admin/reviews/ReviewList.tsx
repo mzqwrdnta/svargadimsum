@@ -1,23 +1,81 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 
-export default function ReviewList({ initialItems, deleteReview, toggleVisibility }: any) {
-  const [items] = useState(initialItems);
+interface ReviewItem {
+  id: string;
+  visitor_name: string;
+  rating: number;
+  comment: string | null;
+  is_visible: boolean;
+  created_at: string;
+}
+
+interface ReviewListProps {
+  initialItems: ReviewItem[];
+  deleteReview: (id: string) => Promise<{ ok: boolean; error?: string }>;
+  toggleVisibility: (id: string, currentStatus: boolean) => Promise<{ ok: boolean; error?: string }>;
+}
+
+export default function ReviewList({ initialItems, deleteReview, toggleVisibility }: ReviewListProps) {
+  const router = useRouter();
+  const [items, setItems] = useState<ReviewItem[]>(initialItems);
+  const [prevInitialItems, setPrevInitialItems] = useState<ReviewItem[]>(initialItems);
   const [filter, setFilter] = useState<'all' | 'visible' | 'hidden'>('all');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
-  const filtered = items.filter((item: any) => {
+  if (prevInitialItems !== initialItems) {
+    setPrevInitialItems(initialItems);
+    setItems(initialItems);
+  }
+
+  const showToast = (message: string, type: 'success' | 'error') => {
+    setToast({ message, type });
+    setTimeout(() => setToast(null), 3200);
+  };
+
+  const filtered = items.filter((item) => {
     if (filter === 'visible') return item.is_visible;
     if (filter === 'hidden') return !item.is_visible;
     return true;
   });
 
-  const visibleCount = items.filter((i: any) => i.is_visible).length;
-  const hiddenCount = items.filter((i: any) => !i.is_visible).length;
+  const visibleCount = items.filter((i) => i.is_visible).length;
+  const hiddenCount = items.filter((i) => !i.is_visible).length;
 
   const avgRating = items.length > 0
-    ? (items.reduce((sum: number, i: any) => sum + i.rating, 0) / items.length).toFixed(1)
+    ? (items.reduce((sum, i) => sum + i.rating, 0) / items.length).toFixed(1)
     : '0.0';
+
+  const handleToggle = async (item: ReviewItem) => {
+    const prev = items;
+    const nextVisible = !item.is_visible;
+    setItems((list) => list.map((r) => (r.id === item.id ? { ...r, is_visible: nextVisible } : r)));
+    const res = await toggleVisibility(item.id, item.is_visible);
+    if (!res.ok) {
+      setItems(prev);
+      showToast(res.error || 'Gagal memperbarui visibilitas', 'error');
+      return;
+    }
+    showToast(nextVisible ? 'Review ditampilkan' : 'Review disembunyikan', 'success');
+    router.refresh();
+  };
+
+  const handleDelete = async (id: string) => {
+    const prev = items;
+    setItems((list) => list.filter((r) => r.id !== id));
+    setConfirmDeleteId(null);
+    const res = await deleteReview(id);
+    if (!res.ok) {
+      setItems(prev);
+      showToast(res.error || 'Gagal menghapus review', 'error');
+      return;
+    }
+    showToast('Review dihapus', 'success');
+    router.refresh();
+  };
 
   return (
     <>
@@ -37,7 +95,7 @@ export default function ReviewList({ initialItems, deleteReview, toggleVisibilit
           </div>
           <div>
             <div className="admin-stat-value">{visibleCount}</div>
-            <div className="admin-stat-label">Visible</div>
+            <div className="admin-stat-label">Ditampilkan</div>
           </div>
         </div>
         <div className="admin-stat-card">
@@ -46,7 +104,7 @@ export default function ReviewList({ initialItems, deleteReview, toggleVisibilit
           </div>
           <div>
             <div className="admin-stat-value">{hiddenCount}</div>
-            <div className="admin-stat-label">Hidden</div>
+            <div className="admin-stat-label">Disembunyikan</div>
           </div>
         </div>
         <div className="admin-stat-card">
@@ -55,83 +113,100 @@ export default function ReviewList({ initialItems, deleteReview, toggleVisibilit
           </div>
           <div>
             <div className="admin-stat-value">{avgRating}</div>
-            <div className="admin-stat-label">Avg Rating</div>
+            <div className="admin-stat-label">Rata-rata Rating</div>
           </div>
         </div>
       </div>
 
       <div className="admin-card">
         <div className="admin-card-header">
-          <div style={{ display: 'flex', gap: '8px' }}>
-            {(['all', 'visible', 'hidden'] as const).map(f => (
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            {([
+              { id: 'all', label: 'Semua' },
+              { id: 'visible', label: 'Publik' },
+              { id: 'hidden', label: 'Tersembunyi' },
+            ] as const).map((f) => (
               <button
-                key={f}
-                onClick={() => setFilter(f)}
-                className={`admin-btn admin-btn-sm ${filter === f ? 'admin-btn-primary' : 'admin-btn-ghost'}`}
-                style={{ textTransform: 'capitalize' }}
+                key={f.id}
+                type="button"
+                onClick={() => setFilter(f.id)}
+                className={`admin-pill ${filter === f.id ? 'active' : ''}`}
               >
-                {f}
+                {f.label}
               </button>
             ))}
           </div>
-          <div className="admin-card-title">{filtered.length} review(s)</div>
+          <div className="admin-card-title">{filtered.length} review</div>
         </div>
 
         {filtered.length === 0 ? (
           <div className="admin-empty">
-            <div style={{ fontSize: '40px', marginBottom: '8px', opacity: 0.2 }}>&#128172;</div>
-            <p>No reviews found</p>
+            <p>Belum ada review ditemukan</p>
           </div>
         ) : (
-          <table className="admin-table">
-            <thead>
-              <tr>
-                <th>Date</th>
-                <th>Visitor</th>
-                <th>Rating</th>
-                <th>Comment</th>
-                <th>Status</th>
-                <th style={{ width: '180px', textAlign: 'right' }}>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((item: any) => (
-                <tr key={item.id}>
-                  <td style={{ fontSize: '12px', color: '#64748b', whiteSpace: 'nowrap' }}>{new Date(item.created_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}</td>
-                  <td>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                      <div style={{ width: '32px', height: '32px', borderRadius: '50%', background: 'linear-gradient(135deg, #FF6B35, #FF8F5E)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: '600', fontSize: '12px', color: 'white', flexShrink: 0 }}>
-                        {item.visitor_name?.charAt(0).toUpperCase()}
-                      </div>
-                      <span style={{ fontWeight: '600', color: '#0f172a' }}>{item.visitor_name}</span>
-                    </div>
-                  </td>
-                  <td style={{ color: '#f59e0b', fontSize: '14px' }}>{'★'.repeat(item.rating)}{'☆'.repeat(5 - item.rating)}</td>
-                  <td style={{ maxWidth: '280px' }}><span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'block', color: '#475569' }}>{item.comment || '-'}</span></td>
-                  <td>
-                    <span className={`admin-badge ${item.is_visible ? 'admin-badge-success' : 'admin-badge-warning'}`}>
-                      {item.is_visible ? 'Public' : 'Hidden'}
-                    </span>
-                  </td>
-                  <td style={{ textAlign: 'right' }}>
-                    <button onClick={() => toggleVisibility(item.id, item.is_visible)} className={`admin-btn admin-btn-sm ${item.is_visible ? 'admin-btn-ghost' : 'admin-btn-ghost'}`} style={{ marginRight: '6px' }}>
-                      {item.is_visible ? (
-                        <><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"/></svg> Hide</>
-                      ) : (
-                        <><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg> Show</>
-                      )}
-                    </button>
-                    <button onClick={() => { if (confirm('Delete this review permanently?')) { deleteReview(item.id); window.location.reload(); } }} className="admin-btn admin-btn-danger admin-btn-sm">
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/></svg>
-                      Delete
-                    </button>
-                  </td>
+          <div className="admin-table-wrap">
+            <table className="admin-table">
+              <thead>
+                <tr>
+                  <th>Tanggal</th>
+                  <th>Pengunjung</th>
+                  <th>Rating</th>
+                  <th>Komentar</th>
+                  <th>Status</th>
+                  <th style={{ width: '190px', textAlign: 'right' }}>Aksi</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {filtered.map((item) => (
+                  <tr key={item.id}>
+                    <td style={{ fontSize: '12px', color: '#64748b', whiteSpace: 'nowrap' }}>
+                      {new Date(item.created_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}
+                    </td>
+                    <td>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                        <div style={{ width: '32px', height: '32px', borderRadius: '50%', background: 'linear-gradient(135deg, #FF6B35, #FF8F5E)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: '700', fontSize: '12px', color: 'white', flexShrink: 0 }}>
+                          {item.visitor_name?.charAt(0).toUpperCase()}
+                        </div>
+                        <span style={{ fontWeight: '600', color: '#0f172a' }}>{item.visitor_name}</span>
+                      </div>
+                    </td>
+                    <td style={{ color: '#f59e0b', fontSize: '14px', whiteSpace: 'nowrap' }}>{'★'.repeat(item.rating)}{'☆'.repeat(5 - item.rating)}</td>
+                    <td style={{ maxWidth: '280px' }}><span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'block', color: '#475569' }}>{item.comment || '-'}</span></td>
+                    <td>
+                      <span className={`admin-badge ${item.is_visible ? 'admin-badge-success' : 'admin-badge-warning'}`}>
+                        {item.is_visible ? 'Public' : 'Hidden'}
+                      </span>
+                    </td>
+                    <td style={{ textAlign: 'right' }}>
+                      {confirmDeleteId === item.id ? (
+                        <div style={{ display: 'inline-flex', gap: '6px' }}>
+                          <button type="button" onClick={() => void handleDelete(item.id)} className="admin-btn admin-btn-danger admin-btn-sm">Ya</button>
+                          <button type="button" onClick={() => setConfirmDeleteId(null)} className="admin-btn admin-btn-ghost admin-btn-sm">Batal</button>
+                        </div>
+                      ) : (
+                        <div style={{ display: 'inline-flex', gap: '6px' }}>
+                          <button type="button" onClick={() => void handleToggle(item)} className="admin-btn admin-btn-ghost admin-btn-sm">
+                            {item.is_visible ? 'Hide' : 'Show'}
+                          </button>
+                          <button type="button" onClick={() => setConfirmDeleteId(item.id)} className="admin-btn admin-btn-danger admin-btn-sm">
+                            Hapus
+                          </button>
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
+
+      {toast && (
+        <div className={`admin-toast ${toast.type}`}>
+          <span>{toast.message}</span>
+        </div>
+      )}
     </>
   );
 }

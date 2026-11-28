@@ -26,7 +26,7 @@ export default function AboutSection() {
 
   return (
     <section className="about-modern-section" id="about">
-      <style>{`
+      <style suppressHydrationWarning>{`
         .about-modern-section {
           padding: 8rem 5%;
           background: #ffffff;
@@ -158,7 +158,7 @@ export default function AboutSection() {
       <div className="about-modern-container">
         <div className="about-modern-image modern-reveal">
           <div className="about-modern-badge">✨ Premium Quality</div>
-          <img src="/img/svarga.jpg" alt="Svarga Dimsum Premium" />
+          <img src="/img/svarga.jpg" alt="Svarga Dimsum Premium" loading="lazy" decoding="async" />
         </div>
 
         <div className="about-modern-content modern-reveal" style={{ transitionDelay: '0.2s' }}>

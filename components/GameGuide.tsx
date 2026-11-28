@@ -125,7 +125,7 @@ export default function GameGuide() {
         </div>
 
         <div className="promo-banner-image">
-          <img src="/img/maskot2.png" alt="Svarga Mascot" />
+          <img src="/img/maskot2.png" alt="Svarga Mascot" loading="lazy" decoding="async" />
         </div>
       </div>
     </section>

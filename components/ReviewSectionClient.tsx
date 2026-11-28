@@ -1,9 +1,17 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { createClient } from '@/utils/supabase/client';
 
-export default function ReviewSectionClient({ initialReviews }: { initialReviews: any[] }) {
+interface PublicReview {
+  id: string;
+  visitor_name: string;
+  rating: number;
+  comment: string;
+  created_at: string;
+}
+
+export default function ReviewSectionClient({ initialReviews }: { initialReviews: PublicReview[] }) {
   const [reviews, setReviews] = useState(initialReviews);
   const [name, setName] = useState('');
   const [rating, setRating] = useState(5);
@@ -11,15 +19,34 @@ export default function ReviewSectionClient({ initialReviews }: { initialReviews
   const [hoverRating, setHoverRating] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [successMsg, setSuccessMsg] = useState('');
-
-  const supabase = createClient();
+  const [inView, setInView] = useState(false);
+  const sectionRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
-    // Listen to real-time changes
+    const el = sectionRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      setInView(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setInView(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: '250px' },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!inView) return;
+    const supabase = createClient();
     const channel = supabase
       .channel('public:reviews')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'reviews' }, (payload) => {
-        // Fetch the updated list to ensure we only get visible ones
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'reviews' }, () => {
         const fetchReviews = async () => {
           const { data } = await supabase
             .from('reviews')
@@ -28,21 +55,21 @@ export default function ReviewSectionClient({ initialReviews }: { initialReviews
             .order('created_at', { ascending: false });
           if (data) setReviews(data);
         };
-        fetchReviews();
+        void fetchReviews();
       })
       .subscribe();
 
     return () => {
-      supabase.removeChannel(channel);
+      void supabase.removeChannel(channel);
     };
-  }, [supabase]);
+  }, [inView]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name || !comment) return;
     
     setIsSubmitting(true);
-    
+    const supabase = createClient();
     const { error } = await supabase.from('reviews').insert([
       { visitor_name: name, rating, comment }
     ]);
@@ -61,8 +88,8 @@ export default function ReviewSectionClient({ initialReviews }: { initialReviews
   };
 
   return (
-    <section className="review-section" id="reviews">
-      <style>{`
+    <section ref={sectionRef} className="review-section" id="reviews">
+      <style suppressHydrationWarning>{`
         .review-section {
           padding: 6rem 5%;
           background: #fff;
@@ -302,7 +329,7 @@ export default function ReviewSectionClient({ initialReviews }: { initialReviews
               <div key={r.id} className="review-item">
                 <div className="review-item-header">
                   <div className="review-name">{r.visitor_name}</div>
-                  <div className="review-date">{new Date(r.created_at).toLocaleDateString('id-ID')}</div>
+                  <div className="review-date">{new Date(r.created_at).toLocaleDateString('id-ID', { timeZone: 'Asia/Jakarta' })}</div>
                 </div>
                 <div className="review-stars">
                   {'★'.repeat(r.rating)}{'☆'.repeat(5 - r.rating)}

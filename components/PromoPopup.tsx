@@ -1,11 +1,9 @@
 import PromoPopupClient from './PromoPopupClient';
-import { createClient } from '@/utils/supabase/server';
+import { getPublicSiteSettings } from '@/lib/data/public';
 
 export default async function PromoPopup() {
-  const supabase = await createClient();
-  const { data: settings } = await supabase.from('site_settings').select('value').eq('key', 'promo_image').single();
+  const settings = await getPublicSiteSettings();
+  const imageUrl = (typeof settings.promo_image === 'string' && settings.promo_image) || '/img/poster.jpg';
 
-  const imageUrl = settings?.value || '/img/poster.jpg';
-
-  return <PromoPopupClient imageUrl={imageUrl as string} />;
+  return <PromoPopupClient imageUrl={imageUrl} />;
 }

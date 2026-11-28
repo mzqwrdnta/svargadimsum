@@ -1,68 +1,326 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useMemo, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
+import {
+  DEFAULT_GAME_SCHEDULE,
+  DIFFICULTY_PRESETS,
+  GAME_LIVES_RANGE,
+  GAME_PAIRS_RANGE,
+  GAME_TIMER_RANGE,
+  boardColumns,
+  minTimerForPairs,
+  resolveGameConfig,
+} from '@/lib/game/config';
+
+export type AdminSettings = Record<string, string>;
+
+export type PlayerRecord = {
+  id: string;
+  nama: string;
+  whatsapp: string;
+  ip: string | null;
+  status: string;
+  play_date: string | null;
+  created_at: string;
+  browser: string | null;
+  os: string | null;
+  device_type: string | null;
+};
+
+export type WinnerRecord = {
+  id: string;
+  tanggal: string;
+  nama: string;
+  whatsapp: string;
+  voucher_code: string;
+  waktu_menang: string;
+  play_duration: number | null;
+  ip: string | null;
+  device_type: string | null;
+};
+
+export type VoucherRecord = {
+  id: string;
+  code: string;
+  status: string;
+  claimed_by: string | null;
+  claimed_at: string | null;
+};
+
+type GameContentProps = {
+  allPlayers: PlayerRecord[];
+  winnersCount: number;
+  unusedCount: number;
+  usedCount: number;
+  recentWinners: WinnerRecord[];
+  vouchers: VoucherRecord[];
+  settings: AdminSettings;
+  addVoucher: (formData: FormData) => Promise<{ ok: boolean; added?: VoucherRecord[]; error?: string }>;
+  deleteVoucher: (id: string) => Promise<{ ok: boolean; error?: string }>;
+  saveAllSettings: (formData: FormData) => Promise<{ ok: boolean; settings?: AdminSettings; error?: string }>;
+  toggleGameActive: (formData: FormData) => Promise<{ ok: boolean; error?: string }>;
+  deleteWinner: (id: string) => Promise<{ ok: boolean; error?: string }>;
+  deletePlayer: (id: string) => Promise<{ ok: boolean; error?: string }>;
+};
 
 export default function GameContent({
-  allPlayers, winnersCount, unusedCount, usedCount,
-  recentWinners, vouchers, settings,
-  addVoucher, deleteVoucher, updateGameSetting, toggleGameActive,
-  deleteWinner, deletePlayer
-}: any) {
+  allPlayers: initialPlayers,
+  winnersCount: initialWinnersCount,
+  unusedCount: initialUnusedCount,
+  usedCount: initialUsedCount,
+  recentWinners: initialWinners,
+  vouchers: initialVouchers,
+  settings: initialSettings,
+  addVoucher,
+  deleteVoucher,
+  saveAllSettings,
+  toggleGameActive,
+  deleteWinner,
+  deletePlayer,
+}: GameContentProps) {
+  const router = useRouter();
   const [tab, setTab] = useState<'overview' | 'settings' | 'vouchers' | 'players' | 'winners'>('overview');
+  const [players, setPlayers] = useState(initialPlayers);
+  const [winners, setWinners] = useState(initialWinners);
+  const [winnersCount, setWinnersCount] = useState(initialWinnersCount);
+  const [vouchers, setVouchers] = useState(initialVouchers);
+  const [settings, setSettings] = useState(initialSettings);
+
   const [showAddVoucher, setShowAddVoucher] = useState(false);
-  const [gameActive, setGameActive] = useState(settings.game_active === 'true');
-  const [saving, setSaving] = useState('');
+  const [voucherFilter, setVoucherFilter] = useState<'all' | 'unused' | 'used'>('all');
+  const [playerQuery, setPlayerQuery] = useState('');
+  const [winnerQuery, setWinnerQuery] = useState('');
+
+  const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+  const [savingAll, setSavingAll] = useState(false);
+  const [addingVouchers, setAddingVouchers] = useState(false);
+
+  const [gameActive, setGameActive] = useState(initialSettings.game_active === 'true');
+
+  // Controlled form state for Settings tab
+  const resolved = useMemo(() => resolveGameConfig(settings), [settings]);
+  const [startHour, setStartHour] = useState(settings.game_start_hour || DEFAULT_GAME_SCHEDULE.start);
+  const [endHour, setEndHour] = useState(settings.game_end_hour || DEFAULT_GAME_SCHEDULE.end);
+  const [difficulty, setDifficulty] = useState(resolved.difficulty);
+  const [pairs, setPairs] = useState(resolved.pairs);
+  const [timer, setTimer] = useState(resolved.timer);
+  const [lives, setLives] = useState(resolved.lives);
+  const [maxWinners, setMaxWinners] = useState(resolved.maxWinners);
+  const [maxPlayers, setMaxPlayers] = useState(resolved.maxPlayers);
+  const [maxPlaysPerIp, setMaxPlaysPerIp] = useState(resolved.maxPlaysPerIp);
+
+  const [prevSyncedProps, setPrevSyncedProps] = useState({
+    initialPlayers,
+    initialWinners,
+    initialWinnersCount,
+    initialVouchers,
+    initialSettings,
+  });
+
+  if (
+    prevSyncedProps.initialPlayers !== initialPlayers ||
+    prevSyncedProps.initialWinners !== initialWinners ||
+    prevSyncedProps.initialWinnersCount !== initialWinnersCount ||
+    prevSyncedProps.initialVouchers !== initialVouchers ||
+    prevSyncedProps.initialSettings !== initialSettings
+  ) {
+    setPrevSyncedProps({
+      initialPlayers,
+      initialWinners,
+      initialWinnersCount,
+      initialVouchers,
+      initialSettings,
+    });
+    setPlayers(initialPlayers);
+    setWinners(initialWinners);
+    setWinnersCount(initialWinnersCount);
+    setVouchers(initialVouchers);
+    setSettings(initialSettings);
+    setGameActive(initialSettings.game_active === 'true');
+  }
+
+  const showToast = (message: string, type: 'success' | 'error') => {
+    setToast({ message, type });
+    setTimeout(() => setToast(null), 3200);
+  };
+
+  const unusedCount = vouchers.filter((v) => v.status === 'unused').length || (vouchers.length === 0 ? initialUnusedCount : 0);
+  const usedCount = vouchers.filter((v) => v.status === 'used').length || (vouchers.length === 0 ? initialUsedCount : 0);
+
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
+  const todayPlayers = players.filter((p) => p.play_date === today);
+  const todayWinnersList = winners.filter((w) => w.tanggal === today);
 
   const tabs = [
-    { id: 'overview' as const, label: 'Overview' },
-    { id: 'settings' as const, label: 'Settings' },
-    { id: 'vouchers' as const, label: 'Vouchers' },
-    { id: 'players' as const, label: 'Players' },
-    { id: 'winners' as const, label: 'Winners' },
+    { id: 'overview' as const, label: 'Ringkasan' },
+    { id: 'settings' as const, label: 'Pengaturan Game' },
+    { id: 'vouchers' as const, label: `Voucher (${unusedCount})` },
+    { id: 'players' as const, label: `Pemain (${players.length})` },
+    { id: 'winners' as const, label: `Pemenang (${winnersCount})` },
   ];
-
-  const today = new Date().toISOString().split('T')[0];
-  const todayPlayers = allPlayers.filter((p: any) => p.play_date === today);
-  const todayWinnersList = recentWinners.filter((w: any) => w.tanggal === today);
-
-  const handleSave = async (key: string, value: string) => {
-    setSaving(key);
-    const fd = new FormData();
-    fd.append('key', key);
-    fd.append('value', value);
-    await updateGameSetting(fd);
-    setSaving('');
-    window.location.reload();
-  };
 
   const handleToggle = async () => {
     const newVal = !gameActive;
     setGameActive(newVal);
     const fd = new FormData();
     fd.append('value', newVal ? 'true' : 'false');
-    await toggleGameActive(fd);
-    window.location.reload();
+    const res = await toggleGameActive(fd);
+    if (res.ok) {
+      setSettings((prev) => ({ ...prev, game_active: newVal ? 'true' : 'false' }));
+      showToast(newVal ? 'Game diaktifkan' : 'Game dinonaktifkan', 'success');
+      router.refresh();
+    } else {
+      setGameActive(!newVal);
+      showToast(res.error || 'Gagal mengubah status game', 'error');
+    }
   };
+
+  const applyDifficultyPreset = (presetKey: string) => {
+    setDifficulty(presetKey);
+    const preset = DIFFICULTY_PRESETS[presetKey];
+    if (preset) {
+      setPairs(preset.pairs);
+      setTimer(preset.timer);
+    }
+  };
+
+  const handleSaveSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (savingAll) return;
+    setSavingAll(true);
+
+    const effectiveTimer = Math.max(timer, minTimerForPairs(pairs));
+    if (effectiveTimer !== timer) {
+      setTimer(effectiveTimer);
+    }
+
+    const fd = new FormData();
+    fd.append('game_start_hour', startHour);
+    fd.append('game_end_hour', endHour);
+    fd.append('game_difficulty', difficulty);
+    fd.append('game_pairs', String(pairs));
+    fd.append('game_timer', String(effectiveTimer));
+    fd.append('game_lives', String(lives));
+    fd.append('game_max_winners', String(maxWinners));
+    fd.append('game_max_players', String(maxPlayers));
+    fd.append('game_max_plays_per_ip', String(maxPlaysPerIp));
+
+    const res = await saveAllSettings(fd);
+    setSavingAll(false);
+    if (res.ok) {
+      if (res.settings) {
+        setSettings((prev) => ({ ...prev, ...res.settings }));
+      }
+      showToast('Semua pengaturan game berhasil disimpan!', 'success');
+      router.refresh();
+    } else {
+      showToast(res.error || 'Gagal menyimpan pengaturan', 'error');
+    }
+  };
+
+  const handleAddVouchers = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (addingVouchers) return;
+    setAddingVouchers(true);
+    const fd = new FormData(e.currentTarget);
+    const res = await addVoucher(fd);
+    setAddingVouchers(false);
+    if (res.ok) {
+      if (res.added && res.added.length > 0) {
+        setVouchers((prev) => [...res.added!, ...prev]);
+      }
+      setShowAddVoucher(false);
+      showToast('Voucher berhasil ditambahkan', 'success');
+      router.refresh();
+    } else {
+      showToast(res.error || 'Gagal menambah voucher', 'error');
+    }
+  };
+
+  const handleDeleteVoucher = async (id: string) => {
+    const prev = vouchers;
+    setVouchers((v) => v.filter((x) => x.id !== id));
+    setConfirmId(null);
+    const res = await deleteVoucher(id);
+    if (!res.ok) {
+      setVouchers(prev);
+      showToast(res.error || 'Gagal menghapus voucher', 'error');
+    } else {
+      showToast('Voucher dihapus', 'success');
+      router.refresh();
+    }
+  };
+
+  const handleDeletePlayer = async (id: string) => {
+    const prev = players;
+    setPlayers((p) => p.filter((x) => x.id !== id));
+    setConfirmId(null);
+    const res = await deletePlayer(id);
+    if (!res.ok) {
+      setPlayers(prev);
+      showToast(res.error || 'Gagal menghapus pemain', 'error');
+    } else {
+      showToast('Data pemain dihapus', 'success');
+      router.refresh();
+    }
+  };
+
+  const handleDeleteWinner = async (id: string) => {
+    const prev = winners;
+    setWinners((w) => w.filter((x) => x.id !== id));
+    setWinnersCount((c) => Math.max(0, c - 1));
+    setConfirmId(null);
+    const res = await deleteWinner(id);
+    if (!res.ok) {
+      setWinners(prev);
+      setWinnersCount(prev.length);
+      showToast(res.error || 'Gagal menghapus pemenang', 'error');
+    } else {
+      showToast('Data pemenang dihapus', 'success');
+      router.refresh();
+    }
+  };
+
+  const filteredVouchers = vouchers.filter((v) => {
+    if (voucherFilter === 'all') return true;
+    return v.status === voucherFilter;
+  });
+
+  const filteredPlayers = players.filter((p) => {
+    const q = playerQuery.trim().toLowerCase();
+    if (!q) return true;
+    return p.nama.toLowerCase().includes(q) || p.whatsapp.toLowerCase().includes(q);
+  });
+
+  const filteredWinners = winners.filter((w) => {
+    const q = winnerQuery.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      w.nama.toLowerCase().includes(q) ||
+      w.whatsapp.toLowerCase().includes(q) ||
+      w.voucher_code.toLowerCase().includes(q)
+    );
+  });
+
+  const boardPreview = boardColumns(pairs);
+  const minRequiredTimer = minTimerForPairs(pairs);
 
   return (
     <>
-      <div style={{ display: 'flex', gap: '2px', marginBottom: '24px', borderBottom: '1px solid #e5e7eb', background: '#f8fafc', borderRadius: '8px', padding: '4px' }}>
-        {tabs.map(t => (
+      <div className="admin-tabs" role="tablist">
+        {tabs.map((t) => (
           <button
             key={t.id}
-            onClick={() => setTab(t.id)}
-            style={{
-              padding: '8px 16px',
-              background: tab === t.id ? 'white' : 'transparent',
-              border: 'none',
-              borderRadius: '6px',
-              color: tab === t.id ? '#FF6B35' : '#64748b',
-              fontWeight: tab === t.id ? '600' : '500',
-              fontSize: '13px',
-              cursor: 'pointer',
-              transition: 'all 0.15s',
-              boxShadow: tab === t.id ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
+            type="button"
+            role="tab"
+            aria-selected={tab === t.id}
+            onClick={() => {
+              setTab(t.id);
+              setConfirmId(null);
             }}
+            className={`admin-tab-btn ${tab === t.id ? 'active' : ''}`}
           >
             {t.label}
           </button>
@@ -78,7 +336,7 @@ export default function GameContent({
               </div>
               <div>
                 <div className="admin-stat-value">{todayPlayers.length}</div>
-                <div className="admin-stat-label">Players Today</div>
+                <div className="admin-stat-label">Pemain Hari Ini</div>
               </div>
             </div>
             <div className="admin-stat-card">
@@ -86,8 +344,8 @@ export default function GameContent({
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#10b981" strokeWidth="2"><path d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
               </div>
               <div>
-                <div className="admin-stat-value">{todayWinnersList.length} / {settings.game_max_winners || '1'}</div>
-                <div className="admin-stat-label">Winners Today</div>
+                <div className="admin-stat-value">{todayWinnersList.length} / {maxWinners}</div>
+                <div className="admin-stat-label">Pemenang Hari Ini</div>
               </div>
             </div>
             <div className="admin-stat-card">
@@ -96,7 +354,7 @@ export default function GameContent({
               </div>
               <div>
                 <div className="admin-stat-value">{unusedCount}</div>
-                <div className="admin-stat-label">Available Vouchers</div>
+                <div className="admin-stat-label">Voucher Tersedia</div>
               </div>
             </div>
             <div className="admin-stat-card">
@@ -106,23 +364,30 @@ export default function GameContent({
                 </svg>
               </div>
               <div>
-                <div className="admin-stat-value" style={{ color: gameActive ? '#10b981' : '#ef4444' }}>{gameActive ? 'Active' : 'Disabled'}</div>
-                <div className="admin-stat-label">Game Status</div>
+                <div className="admin-stat-value" style={{ color: gameActive ? '#10b981' : '#ef4444' }}>{gameActive ? 'Aktif' : 'Nonaktif'}</div>
+                <div className="admin-stat-label">Status Game</div>
               </div>
             </div>
           </div>
 
           <div className="admin-card" style={{ marginBottom: '20px' }}>
             <div className="admin-card-header">
-              <div className="admin-card-title">Quick Toggle</div>
+              <div className="admin-card-title">Kontrol Cepat</div>
+              <a href="/game" target="_blank" rel="noopener noreferrer" className="admin-btn admin-btn-ghost admin-btn-sm">
+                Buka Halaman Game
+              </a>
             </div>
             <div className="admin-card-body">
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px', background: gameActive ? '#f0fdf4' : '#fef2f2', borderRadius: '10px', border: `1px solid ${gameActive ? '#bbf7d0' : '#fecaca'}` }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px', background: gameActive ? '#f0fdf4' : '#fef2f2', borderRadius: '10px', border: `1px solid ${gameActive ? '#bbf7d0' : '#fecaca'}`, gap: '12px' }}>
                 <div>
-                  <div style={{ fontWeight: '600', color: '#0f172a' }}>Game Feature</div>
-                  <div style={{ fontSize: '12px', color: '#64748b' }}>{gameActive ? 'Game is currently active' : 'Game is currently disabled'}</div>
+                  <div style={{ fontWeight: '700', color: '#0f172a' }}>Fitur Memory Game</div>
+                  <div style={{ fontSize: '12.5px', color: '#64748b' }}>
+                    {gameActive
+                      ? `Aktif pada jam ${startHour} - ${endHour} WIB (${pairs} pasang kartu, ${timer}s, ${lives} nyawa)`
+                      : 'Game saat ini ditutup untuk pengunjung'}
+                  </div>
                 </div>
-                <button onClick={handleToggle} className={`admin-toggle ${gameActive ? 'active' : ''}`} />
+                <button type="button" onClick={handleToggle} className={`admin-toggle ${gameActive ? 'active' : ''}`} aria-label="Toggle status game" />
               </div>
             </div>
           </div>
@@ -130,139 +395,175 @@ export default function GameContent({
       )}
 
       {tab === 'settings' && (
-        <div className="admin-card">
+        <form onSubmit={handleSaveSettings} className="admin-card">
           <div className="admin-card-header">
-            <div className="admin-card-title">Game Settings</div>
+            <div className="admin-card-title">Pengaturan Aturan &amp; Jadwal Game</div>
+            <button type="submit" disabled={savingAll} className="admin-btn admin-btn-primary">
+              {savingAll ? 'Menyimpan...' : 'Simpan Semua Pengaturan'}
+            </button>
           </div>
           <div className="admin-card-body">
-            <div className="admin-section-title">Schedule</div>
-
-            <div className="admin-grid-2" style={{ marginBottom: '20px' }}>
+            <div className="admin-section-title">Jadwal Harian (WIB)</div>
+            <div className="admin-grid-2" style={{ marginBottom: '12px' }}>
               <div className="admin-form-group">
-                <label className="admin-label">Start Time</label>
-                <div style={{ display: 'flex', gap: '8px' }}>
-                  <input type="time" defaultValue={settings.game_start_hour || '01:00'} className="admin-input" id="start-time" />
-                  <button onClick={() => handleSave('game_start_hour', (document.getElementById('start-time') as HTMLInputElement).value)} className="admin-btn admin-btn-primary admin-btn-sm" disabled={saving === 'game_start_hour'}>
-                    {saving === 'game_start_hour' ? 'Saving...' : 'Save'}
-                  </button>
-                </div>
+                <label className="admin-label">Jam Mulai</label>
+                <input
+                  type="time"
+                  value={startHour}
+                  onChange={(e) => setStartHour(e.target.value)}
+                  className="admin-input"
+                  required
+                />
               </div>
               <div className="admin-form-group">
-                <label className="admin-label">End Time</label>
-                <div style={{ display: 'flex', gap: '8px' }}>
-                  <input type="time" defaultValue={settings.game_end_hour || '05:00'} className="admin-input" id="end-time" />
-                  <button onClick={() => handleSave('game_end_hour', (document.getElementById('end-time') as HTMLInputElement).value)} className="admin-btn admin-btn-primary admin-btn-sm" disabled={saving === 'game_end_hour'}>
-                    {saving === 'game_end_hour' ? 'Saving...' : 'Save'}
-                  </button>
-                </div>
+                <label className="admin-label">Jam Selesai</label>
+                <input
+                  type="time"
+                  value={endHour}
+                  onChange={(e) => setEndHour(e.target.value)}
+                  className="admin-input"
+                  required
+                />
               </div>
             </div>
-
-            <p style={{ fontSize: '12px', color: '#64748b', marginBottom: '20px' }}>Game hanya aktif pada jam yang ditentukan. Di luar jam tersebut, user tidak bisa bermain.</p>
+            <p style={{ fontSize: '12px', color: '#64748b', marginBottom: '20px' }}>
+              Game hanya dapat dimainkan pada rentang jam WIB ini (jika jam mulai = jam selesai, aktif 24 jam).
+            </p>
 
             <div className="admin-divider" />
-            <div className="admin-section-title">Game Rules</div>
+            <div className="admin-section-title">Tingkat Kesulitan &amp; Papan Kartu</div>
 
-            <div className="admin-grid-2" style={{ marginBottom: '20px' }}>
-              <div className="admin-form-group">
-                <label className="admin-label">Max Winners Per Day</label>
-                <div style={{ display: 'flex', gap: '8px' }}>
-                  <input type="number" min="1" max="100" defaultValue={settings.game_max_winners || '1'} className="admin-input" id="max-winners" />
-                  <button onClick={() => handleSave('game_max_winners', (document.getElementById('max-winners') as HTMLInputElement).value)} className="admin-btn admin-btn-primary admin-btn-sm" disabled={saving === 'game_max_winners'}>
-                    {saving === 'game_max_winners' ? 'Saving...' : 'Save'}
+            <div className="admin-form-group">
+              <label className="admin-label">Preset Level (klik untuk mengisi otomatis jumlah pasang &amp; timer)</label>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                {Object.entries(DIFFICULTY_PRESETS).map(([key, preset]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => applyDifficultyPreset(key)}
+                    className={`admin-pill ${difficulty === key ? 'active' : ''}`}
+                  >
+                    {preset.label} ({preset.pairs} pasang, {preset.timer}s)
                   </button>
-                </div>
-                <p style={{ fontSize: '11px', color: '#94a3b8', marginTop: '4px' }}>Game otomatis tutup jika kuota pemenang tercapai</p>
-              </div>
-
-              <div className="admin-form-group">
-                <label className="admin-label">Difficulty Level</label>
-                <div style={{ display: 'flex', gap: '8px' }}>
-                  <select defaultValue={settings.game_difficulty || 'medium'} className="admin-select" id="difficulty" style={{ flex: 1 }}>
-                    <option value="easy">Mudah (4 pairs, 60s)</option>
-                    <option value="medium">Sedang (6 pairs, 45s)</option>
-                    <option value="hard">Sulit (8 pairs, 30s)</option>
-                  </select>
-                  <button onClick={() => handleSave('game_difficulty', (document.getElementById('difficulty') as HTMLSelectElement).value)} className="admin-btn admin-btn-primary admin-btn-sm" disabled={saving === 'game_difficulty'}>
-                    {saving === 'game_difficulty' ? 'Saving...' : 'Save'}
-                  </button>
-                </div>
+                ))}
               </div>
             </div>
+
+            <div className="admin-grid-3" style={{ marginBottom: '12px' }}>
+              <div className="admin-form-group">
+                <label className="admin-label">Card Pairs ({GAME_PAIRS_RANGE.min} - {GAME_PAIRS_RANGE.max})</label>
+                <input
+                  type="number"
+                  min={GAME_PAIRS_RANGE.min}
+                  max={GAME_PAIRS_RANGE.max}
+                  value={pairs}
+                  onChange={(e) => setPairs(Number(e.target.value))}
+                  className="admin-input"
+                />
+                <p style={{ fontSize: '11px', color: '#64748b', marginTop: '4px' }}>
+                  Preview papan: <strong>{pairs * 2} kartu</strong> (Desktop {boardPreview.cols} kol / HP {boardPreview.colsSm} kol)
+                </p>
+              </div>
+
+              <div className="admin-form-group">
+                <label className="admin-label">Timer per Ronde (detik)</label>
+                <input
+                  type="number"
+                  min={GAME_TIMER_RANGE.min}
+                  max={GAME_TIMER_RANGE.max}
+                  value={timer}
+                  onChange={(e) => setTimer(Number(e.target.value))}
+                  className="admin-input"
+                />
+                <p style={{ fontSize: '11px', color: timer < minRequiredTimer ? '#d97706' : '#64748b', marginTop: '4px' }}>
+                  {timer < minRequiredTimer
+                    ? `Minimal ${minRequiredTimer}s untuk ${pairs} pasang (otomatis disesuaikan saat simpan).`
+                    : `Minimum wajar: ${minRequiredTimer}s`}
+                </p>
+              </div>
+
+              <div className="admin-form-group">
+                <label className="admin-label">Nyawa / Kesempatan ({GAME_LIVES_RANGE.min} - {GAME_LIVES_RANGE.max})</label>
+                <input
+                  type="number"
+                  min={GAME_LIVES_RANGE.min}
+                  max={GAME_LIVES_RANGE.max}
+                  value={lives}
+                  onChange={(e) => setLives(Number(e.target.value))}
+                  className="admin-input"
+                />
+              </div>
+            </div>
+
+            <div className="admin-divider" />
+            <div className="admin-section-title">Kuota &amp; Anti-Cheat</div>
 
             <div className="admin-grid-3" style={{ marginBottom: '20px' }}>
               <div className="admin-form-group">
-                <label className="admin-label">Timer (seconds)</label>
-                <div style={{ display: 'flex', gap: '8px' }}>
-                  <input type="number" min="10" max="120" defaultValue={settings.game_timer || '45'} className="admin-input" id="timer-val" />
-                  <button onClick={() => handleSave('game_timer', (document.getElementById('timer-val') as HTMLInputElement).value)} className="admin-btn admin-btn-primary admin-btn-sm" disabled={saving === 'game_timer'}>
-                    {saving === 'game_timer' ? 'Saving...' : 'Save'}
-                  </button>
-                </div>
+                <label className="admin-label">Max Pemenang / Hari</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={100}
+                  value={maxWinners}
+                  onChange={(e) => setMaxWinners(Number(e.target.value))}
+                  className="admin-input"
+                />
               </div>
-
               <div className="admin-form-group">
-                <label className="admin-label">Lives (nyawa)</label>
-                <div style={{ display: 'flex', gap: '8px' }}>
-                  <input type="number" min="1" max="10" defaultValue={settings.game_lives || '3'} className="admin-input" id="lives-val" />
-                  <button onClick={() => handleSave('game_lives', (document.getElementById('lives-val') as HTMLInputElement).value)} className="admin-btn admin-btn-primary admin-btn-sm" disabled={saving === 'game_lives'}>
-                    {saving === 'game_lives' ? 'Saving...' : 'Save'}
-                  </button>
-                </div>
+                <label className="admin-label">Max Pemain / Hari</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={100000}
+                  value={maxPlayers}
+                  onChange={(e) => setMaxPlayers(Number(e.target.value))}
+                  className="admin-input"
+                />
               </div>
-
               <div className="admin-form-group">
-                <label className="admin-label">Card Pairs</label>
-                <div style={{ display: 'flex', gap: '8px' }}>
-                  <input type="number" min="2" max="8" defaultValue={settings.game_pairs || '6'} className="admin-input" id="pairs-val" />
-                  <button onClick={() => handleSave('game_pairs', (document.getElementById('pairs-val') as HTMLInputElement).value)} className="admin-btn admin-btn-primary admin-btn-sm" disabled={saving === 'game_pairs'}>
-                    {saving === 'game_pairs' ? 'Saving...' : 'Save'}
-                  </button>
-                </div>
+                <label className="admin-label">Max Main per IP / Hari</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={100}
+                  value={maxPlaysPerIp}
+                  onChange={(e) => setMaxPlaysPerIp(Number(e.target.value))}
+                  className="admin-input"
+                />
               </div>
             </div>
 
-            <div className="admin-divider" />
-            <div className="admin-section-title">Current Configuration</div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: '12px' }}>
-              {[
-                { label: 'Active', value: gameActive ? 'Yes' : 'No', color: gameActive ? '#10b981' : '#ef4444' },
-                { label: 'Schedule', value: `${settings.game_start_hour || '01:00'}-${settings.game_end_hour || '05:00'}`, color: '#3b82f6' },
-                { label: 'Max Winners', value: settings.game_max_winners || '1', color: '#FF6B35' },
-                { label: 'Difficulty', value: settings.game_difficulty || 'medium', color: '#f59e0b' },
-                { label: 'Timer', value: `${settings.game_timer || '45'}s`, color: '#8b5cf6' },
-                { label: 'Lives', value: settings.game_lives || '3', color: '#ec4899' },
-              ].map((item, i) => (
-                <div key={i} style={{ padding: '12px', background: '#f8fafc', borderRadius: '8px', textAlign: 'center' }}>
-                  <div style={{ fontSize: '10px', color: '#94a3b8', textTransform: 'uppercase', marginBottom: '4px' }}>{item.label}</div>
-                  <div style={{ fontSize: '16px', fontWeight: '700', color: item.color, textTransform: 'capitalize' }}>{item.value}</div>
-                </div>
-              ))}
+            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <button type="submit" disabled={savingAll} className="admin-btn admin-btn-primary">
+                {savingAll ? 'Menyimpan...' : 'Simpan Semua Pengaturan'}
+              </button>
             </div>
           </div>
-        </div>
+        </form>
       )}
 
       {tab === 'vouchers' && (
         <>
           <div className="admin-card" style={{ marginBottom: '20px' }}>
             <div className="admin-card-header">
-              <div className="admin-card-title">Add Vouchers</div>
-              <button onClick={() => setShowAddVoucher(!showAddVoucher)} className="admin-btn admin-btn-primary admin-btn-sm">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-                Add Vouchers
+              <div className="admin-card-title">Stok Kode Voucher</div>
+              <button type="button" onClick={() => setShowAddVoucher(!showAddVoucher)} className="admin-btn admin-btn-primary admin-btn-sm">
+                + Tambah Voucher
               </button>
             </div>
             {showAddVoucher && (
-              <div className="admin-card-body" style={{ background: '#f8fafc', borderBottom: '1px solid #e5e7eb' }}>
-                <form action={async (fd) => { await addVoucher(fd); setShowAddVoucher(false); window.location.reload(); }}>
+              <div className="admin-card-body" style={{ background: '#f8fafc', borderTop: '1px solid #f1f5f9' }}>
+                <form onSubmit={handleAddVouchers}>
                   <div className="admin-form-group">
-                    <label className="admin-label">Voucher Codes (one per line)</label>
-                    <textarea name="codes" rows={5} className="admin-textarea" placeholder={"DIMSUM01\nDIMSUM02\nDIMSUM03"} style={{ fontFamily: 'monospace', fontSize: '13px' }} required />
+                    <label className="admin-label">Kode Voucher (satu per baris atau pisahkan koma)</label>
+                    <textarea name="codes" rows={4} className="admin-textarea" placeholder={"DIMSUM01\nDIMSUM02\nDIMSUM03"} style={{ fontFamily: 'monospace', fontSize: '13px' }} required />
                   </div>
                   <div style={{ display: 'flex', gap: '8px' }}>
-                    <button type="submit" className="admin-btn admin-btn-success admin-btn-sm">Save</button>
-                    <button type="button" onClick={() => setShowAddVoucher(false)} className="admin-btn admin-btn-ghost admin-btn-sm">Cancel</button>
+                    <button type="submit" disabled={addingVouchers} className="admin-btn admin-btn-success admin-btn-sm">
+                      {addingVouchers ? 'Menyimpan...' : 'Simpan Voucher'}
+                    </button>
+                    <button type="button" onClick={() => setShowAddVoucher(false)} className="admin-btn admin-btn-ghost admin-btn-sm">Batal</button>
                   </div>
                 </form>
               </div>
@@ -271,33 +572,41 @@ export default function GameContent({
 
           <div className="admin-card">
             <div className="admin-card-header">
-              <div style={{ display: 'flex', gap: '12px' }}>
-                <span className="admin-badge admin-badge-success">{unusedCount} unused</span>
-                <span className="admin-badge" style={{ background: '#f1f5f9', color: '#64748b' }}>{usedCount} used</span>
+              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                <button type="button" onClick={() => setVoucherFilter('all')} className={`admin-pill ${voucherFilter === 'all' ? 'active' : ''}`}>Semua ({vouchers.length})</button>
+                <button type="button" onClick={() => setVoucherFilter('unused')} className={`admin-pill ${voucherFilter === 'unused' ? 'active' : ''}`}>Tersedia ({unusedCount})</button>
+                <button type="button" onClick={() => setVoucherFilter('used')} className={`admin-pill ${voucherFilter === 'used' ? 'active' : ''}`}>Terpakai ({usedCount})</button>
               </div>
             </div>
-            <table className="admin-table">
-              <thead><tr><th>Code</th><th>Status</th><th>Claimed By</th><th>Time</th><th style={{ width: '60px', textAlign: 'right' }}></th></tr></thead>
-              <tbody>
-                {vouchers.length === 0 ? (
-                  <tr><td colSpan={5} style={{ textAlign: 'center', padding: '32px', color: '#94a3b8' }}>No vouchers yet</td></tr>
-                ) : vouchers.slice(0, 50).map((v: any) => (
-                  <tr key={v.id}>
-                    <td style={{ fontFamily: 'monospace', fontWeight: '600' }}>{v.code}</td>
-                    <td><span className={`admin-badge ${v.status === 'unused' ? 'admin-badge-success' : 'admin-badge-warning'}`}>{v.status}</span></td>
-                    <td style={{ color: '#64748b' }}>{v.claimed_by || '-'}</td>
-                    <td style={{ fontSize: '12px', color: '#64748b' }}>{v.claimed_at ? new Date(v.claimed_at).toLocaleString('id-ID') : '-'}</td>
-                    <td style={{ textAlign: 'right' }}>
-                      {v.status === 'unused' && (
-                        <button onClick={() => { if (confirm('Delete?')) { deleteVoucher(v.id); window.location.reload(); } }} className="admin-btn admin-btn-danger admin-btn-sm">
-                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/></svg>
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <div className="admin-table-wrap">
+              <table className="admin-table">
+                <thead><tr><th>Kode</th><th>Status</th><th>Diklaim Oleh</th><th>Waktu</th><th style={{ width: '140px', textAlign: 'right' }}>Aksi</th></tr></thead>
+                <tbody>
+                  {filteredVouchers.length === 0 ? (
+                    <tr><td colSpan={5} style={{ textAlign: 'center', padding: '32px', color: '#94a3b8' }}>Belum ada voucher</td></tr>
+                  ) : filteredVouchers.slice(0, 100).map((v) => (
+                    <tr key={v.id}>
+                      <td style={{ fontFamily: 'monospace', fontWeight: '700' }}>{v.code}</td>
+                      <td><span className={`admin-badge ${v.status === 'unused' ? 'admin-badge-success' : 'admin-badge-warning'}`}>{v.status === 'unused' ? 'Tersedia' : 'Terpakai'}</span></td>
+                      <td style={{ color: '#64748b' }}>{v.claimed_by || '-'}</td>
+                      <td style={{ fontSize: '12px', color: '#64748b' }}>{v.claimed_at ? new Date(v.claimed_at).toLocaleString('id-ID') : '-'}</td>
+                      <td style={{ textAlign: 'right' }}>
+                        {v.status === 'unused' && (
+                          confirmId === `v-${v.id}` ? (
+                            <div style={{ display: 'inline-flex', gap: '6px' }}>
+                              <button type="button" onClick={() => void handleDeleteVoucher(v.id)} className="admin-btn admin-btn-danger admin-btn-sm">Ya</button>
+                              <button type="button" onClick={() => setConfirmId(null)} className="admin-btn admin-btn-ghost admin-btn-sm">Batal</button>
+                            </div>
+                          ) : (
+                            <button type="button" onClick={() => setConfirmId(`v-${v.id}`)} className="admin-btn admin-btn-danger admin-btn-sm">Hapus</button>
+                          )
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         </>
       )}
@@ -305,67 +614,100 @@ export default function GameContent({
       {tab === 'players' && (
         <div className="admin-card">
           <div className="admin-card-header">
-            <div className="admin-card-title">All Players ({allPlayers.length})</div>
+            <div className="admin-card-title">Semua Pemain ({filteredPlayers.length})</div>
+            <input
+              type="text"
+              placeholder="Cari nama atau WA..."
+              value={playerQuery}
+              onChange={(e) => setPlayerQuery(e.target.value)}
+              className="admin-input"
+              style={{ width: '240px', maxWidth: '100%' }}
+            />
           </div>
-          <table className="admin-table">
-            <thead><tr><th>Date</th><th>Name</th><th>WhatsApp</th><th>IP</th><th>Device</th><th>Browser</th><th>OS</th><th>Status</th><th></th></tr></thead>
-            <tbody>
-              {allPlayers.length === 0 ? (
-                <tr><td colSpan={9} style={{ textAlign: 'center', padding: '32px', color: '#94a3b8' }}>No players yet</td></tr>
-              ) : allPlayers.map((p: any) => (
-                <tr key={p.id}>
-                  <td style={{ fontSize: '12px', whiteSpace: 'nowrap' }}>{new Date(p.created_at).toLocaleDateString('id-ID')}</td>
-                  <td style={{ fontWeight: '600' }}>{p.nama}</td>
-                  <td>{p.whatsapp}</td>
-                  <td style={{ fontFamily: 'monospace', fontSize: '11px', color: '#64748b' }}>{p.ip || '-'}</td>
-                  <td><span className="admin-badge" style={{ background: '#f1f5f9', color: '#64748b' }}>{p.device_type || '-'}</span></td>
-                  <td style={{ fontSize: '12px' }}>{p.browser || '-'}</td>
-                  <td style={{ fontSize: '12px' }}>{p.os || '-'}</td>
-                  <td>
-                    <span className={`admin-badge ${p.status === 'won' ? 'admin-badge-success' : p.status === 'playing' ? 'admin-badge-info' : 'admin-badge-warning'}`}>
-                      {p.status}
-                    </span>
-                  </td>
-                  <td>
-                    <button onClick={() => { if (confirm('Delete player record?')) { deletePlayer(p.id); window.location.reload(); } }} className="admin-btn admin-btn-danger admin-btn-sm">
-                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/></svg>
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="admin-table-wrap">
+            <table className="admin-table">
+              <thead><tr><th>Tanggal</th><th>Nama</th><th>WhatsApp</th><th>IP</th><th>Perangkat</th><th>Status</th><th style={{ textAlign: 'right' }}>Aksi</th></tr></thead>
+              <tbody>
+                {filteredPlayers.length === 0 ? (
+                  <tr><td colSpan={7} style={{ textAlign: 'center', padding: '32px', color: '#94a3b8' }}>Belum ada pemain</td></tr>
+                ) : filteredPlayers.map((p) => (
+                  <tr key={p.id}>
+                    <td style={{ fontSize: '12px', whiteSpace: 'nowrap' }}>{p.play_date || new Date(p.created_at).toLocaleDateString('id-ID')}</td>
+                    <td style={{ fontWeight: '600' }}>{p.nama}</td>
+                    <td>{p.whatsapp}</td>
+                    <td style={{ fontFamily: 'monospace', fontSize: '11px', color: '#64748b' }}>{p.ip || '-'}</td>
+                    <td style={{ fontSize: '12px' }}>{[p.device_type, p.browser, p.os].filter(Boolean).join(' • ') || '-'}</td>
+                    <td>
+                      <span className={`admin-badge ${p.status === 'won' ? 'admin-badge-success' : p.status === 'playing' ? 'admin-badge-info' : p.status === 'lost' ? 'admin-badge-danger' : 'admin-badge-warning'}`}>
+                        {p.status}
+                      </span>
+                    </td>
+                    <td style={{ textAlign: 'right' }}>
+                      {confirmId === `p-${p.id}` ? (
+                        <div style={{ display: 'inline-flex', gap: '6px' }}>
+                          <button type="button" onClick={() => void handleDeletePlayer(p.id)} className="admin-btn admin-btn-danger admin-btn-sm">Ya</button>
+                          <button type="button" onClick={() => setConfirmId(null)} className="admin-btn admin-btn-ghost admin-btn-sm">Batal</button>
+                        </div>
+                      ) : (
+                        <button type="button" onClick={() => setConfirmId(`p-${p.id}`)} className="admin-btn admin-btn-danger admin-btn-sm">Hapus</button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
       {tab === 'winners' && (
         <div className="admin-card">
           <div className="admin-card-header">
-            <div className="admin-card-title">All Winners ({winnersCount})</div>
+            <div className="admin-card-title">Daftar Pemenang ({winnersCount})</div>
+            <input
+              type="text"
+              placeholder="Cari nama, WA, atau kode..."
+              value={winnerQuery}
+              onChange={(e) => setWinnerQuery(e.target.value)}
+              className="admin-input"
+              style={{ width: '240px', maxWidth: '100%' }}
+            />
           </div>
-          <table className="admin-table">
-            <thead><tr><th>Date</th><th>Name</th><th>WhatsApp</th><th>Voucher</th><th>Duration</th><th>IP</th><th>Device</th><th></th></tr></thead>
-            <tbody>
-              {recentWinners.length === 0 ? (
-                <tr><td colSpan={8} style={{ textAlign: 'center', padding: '32px', color: '#94a3b8' }}>No winners yet</td></tr>
-              ) : recentWinners.map((w: any) => (
-                <tr key={w.id}>
-                  <td style={{ fontSize: '12px', whiteSpace: 'nowrap' }}>{new Date(w.waktu_menang).toLocaleDateString('id-ID')}</td>
-                  <td style={{ fontWeight: '600' }}>{w.nama}</td>
-                  <td>{w.whatsapp}</td>
-                  <td><span className="admin-badge admin-badge-success" style={{ fontFamily: 'monospace' }}>{w.voucher_code}</span></td>
-                  <td style={{ fontSize: '12px' }}>{w.play_duration ? `${Math.round(w.play_duration)}s` : '-'}</td>
-                  <td style={{ fontFamily: 'monospace', fontSize: '11px', color: '#64748b' }}>{w.ip || '-'}</td>
-                  <td style={{ fontSize: '12px' }}>{w.device_type || '-'}</td>
-                  <td>
-                    <button onClick={() => { if (confirm('Delete this winner record?')) { deleteWinner(w.id); window.location.reload(); } }} className="admin-btn admin-btn-danger admin-btn-sm">
-                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/></svg>
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="admin-table-wrap">
+            <table className="admin-table">
+              <thead><tr><th>Tanggal</th><th>Nama</th><th>WhatsApp</th><th>Voucher</th><th>Durasi</th><th>Perangkat</th><th style={{ textAlign: 'right' }}>Aksi</th></tr></thead>
+              <tbody>
+                {filteredWinners.length === 0 ? (
+                  <tr><td colSpan={7} style={{ textAlign: 'center', padding: '32px', color: '#94a3b8' }}>Belum ada pemenang</td></tr>
+                ) : filteredWinners.map((w) => (
+                  <tr key={w.id}>
+                    <td style={{ fontSize: '12px', whiteSpace: 'nowrap' }}>{w.tanggal || new Date(w.waktu_menang).toLocaleDateString('id-ID')}</td>
+                    <td style={{ fontWeight: '600' }}>{w.nama}</td>
+                    <td>{w.whatsapp}</td>
+                    <td><span className="admin-badge admin-badge-success" style={{ fontFamily: 'monospace' }}>{w.voucher_code}</span></td>
+                    <td style={{ fontSize: '12px' }}>{w.play_duration ? `${Math.round(w.play_duration)}s` : '-'}</td>
+                    <td style={{ fontSize: '12px' }}>{w.device_type || '-'}</td>
+                    <td style={{ textAlign: 'right' }}>
+                      {confirmId === `w-${w.id}` ? (
+                        <div style={{ display: 'inline-flex', gap: '6px' }}>
+                          <button type="button" onClick={() => void handleDeleteWinner(w.id)} className="admin-btn admin-btn-danger admin-btn-sm">Ya</button>
+                          <button type="button" onClick={() => setConfirmId(null)} className="admin-btn admin-btn-ghost admin-btn-sm">Batal</button>
+                        </div>
+                      ) : (
+                        <button type="button" onClick={() => setConfirmId(`w-${w.id}`)} className="admin-btn admin-btn-danger admin-btn-sm">Hapus</button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {toast && (
+        <div className={`admin-toast ${toast.type}`}>
+          <span>{toast.message}</span>
         </div>
       )}
     </>

@@ -1,20 +1,28 @@
 import { Metadata } from 'next';
+import { getPublicSiteSettings } from '@/lib/data/public';
+import { resolveOutletPhone } from '@/lib/order';
 
 export const metadata: Metadata = {
   title: 'Kontak Kami | Svarga Dimsum',
   description: 'Hubungi Svarga Dimsum untuk pemesanan, pertanyaan, atau umpan balik. Temukan lokasi kami di peta dan kontak WhatsApp.',
 };
 
-export default function KontakPage() {
+export default async function KontakPage() {
+  const settings = await getPublicSiteSettings();
+  const contactInfo = (settings.contact_info as { address?: string; phone?: string; email?: string } | undefined) || {};
+  const address = contactInfo.address || 'Depok, Jawa Barat';
+  const email = contactInfo.email || 'halo@svargadimsum.com';
+  const waPhone = resolveOutletPhone({ phone: contactInfo.phone || '+62 852-1396-3005' });
+
   return (
     <>
       <h1 className="sr-only">Kontak Svarga Dimsum</h1>
       <section className="contact-modern-page">
-        <style>{`
+        <style suppressHydrationWarning>{`
           .contact-modern-page {
             padding: 10rem 5% 6rem;
             background: #FFFDF9;
-            min-height: 80vh;
+            min-height: 80dvh;
             display: flex;
             align-items: center;
             justify-content: center;
@@ -60,11 +68,11 @@ export default function KontakPage() {
             font-size: 1.3rem;
             font-weight: 800;
             text-decoration: none;
-            transition: all 0.3s;
+            transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease, filter 0.2s ease;
             box-shadow: 0 15px 30px rgba(37, 211, 102, 0.3);
           }
           .wa-btn-large:hover {
-            transform: translateY(-5px);
+            transform: translateY(-4px);
             box-shadow: 0 20px 40px rgba(37, 211, 102, 0.4);
             filter: brightness(1.05);
           }
@@ -100,18 +108,18 @@ export default function KontakPage() {
             Baik itu pesanan partai besar, pertanyaan tentang menu, atau sekadar ingin memberikan masukan, tim Svarga Dimsum selalu siap melayani Anda dengan sepenuh hati.
           </p>
           
-          <a href="https://wa.me/6285213963005" target="_blank" rel="noopener noreferrer" className="wa-btn-large">
+          <a href={`https://wa.me/${waPhone}`} target="_blank" rel="noopener noreferrer" className="wa-btn-large">
             <i className="fab fa-whatsapp"></i> Chat via WhatsApp
           </a>
 
           <div className="contact-grid">
             <div className="contact-item">
               <h5>Email</h5>
-              <p>halo@svargadimsum.com</p>
+              <p>{email}</p>
             </div>
             <div className="contact-item">
               <h5>Lokasi Utama</h5>
-              <p>Depok, Jawa Barat</p>
+              <p>{address}</p>
             </div>
             <div className="contact-item">
               <h5>Jam Operasional</h5>

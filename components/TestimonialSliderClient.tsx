@@ -1,9 +1,16 @@
 'use client';
 
-export default function TestimonialSliderClient({ testimonials }: { testimonials: any[] }) {
+interface TestimonialItem {
+  id?: string;
+  name: string;
+  rating: string;
+  text: string;
+}
+
+export default function TestimonialSliderClient({ testimonials }: { testimonials: TestimonialItem[] }) {
   return (
     <section className="testi-modern-section" id="testi">
-      <style>{`
+      <style suppressHydrationWarning>{`
         .testi-modern-section {
           padding: 6rem 5%;
           background: #fafafa;

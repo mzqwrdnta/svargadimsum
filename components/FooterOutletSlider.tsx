@@ -2,8 +2,9 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { safeImageSrc } from '@/lib/order';
 
-export default function FooterOutletSlider({ outlets }: { outlets: any[] }) {
+export default function FooterOutletSlider({ outlets }: { outlets: Array<{ slug: string; name: string; image?: string | null }> }) {
   const [currentIndex, setCurrentIndex] = useState(0);
   const router = useRouter();
 
@@ -43,8 +44,10 @@ export default function FooterOutletSlider({ outlets }: { outlets: any[] }) {
         title={`Lihat detail cabang ${currentOutlet.name}`}
       >
         <img 
-          src={currentOutlet.image} 
+          src={safeImageSrc(currentOutlet.image, '/img/DimsumMentai.jpeg')} 
           alt={currentOutlet.name} 
+          loading="lazy"
+          decoding="async"
           style={{ 
             width: '100%', 
             height: '100%', 
@@ -69,6 +72,7 @@ export default function FooterOutletSlider({ outlets }: { outlets: any[] }) {
       {/* Controls below image */}
       <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '15px' }}>
         <button 
+          type="button"
           onClick={handlePrev}
           style={{
             background: '#FF6B35',
@@ -105,6 +109,7 @@ export default function FooterOutletSlider({ outlets }: { outlets: any[] }) {
         </div>
 
         <button 
+          type="button"
           onClick={handleNext}
           style={{
             background: '#FF6B35',

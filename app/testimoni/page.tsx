@@ -1,5 +1,4 @@
 import { Metadata } from 'next';
-import TestimonialSlider from '@/components/TestimonialSlider';
 import ReviewSection from '@/components/ReviewSection';
 
 export const metadata: Metadata = {

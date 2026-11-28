@@ -2,7 +2,7 @@
   margin: 0;
   padding: 0;
   box-sizing: border-box;
-  font-family: 'Inter', 'Poppins', sans-serif;
+  font-family: var(--font-inter), var(--font-poppins), 'Inter', 'Poppins', sans-serif;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -21,13 +21,20 @@ body {
   }
 }
 
+/* `main` dianimasikan dengan fade + slide.
+   PENTING: jangan pakai `transform` di keyframe ini. Setiap nilai `transform`
+   (kecuali `none`) membuat `main` menjadi containing block untuk
+   `position: fixed` milik keturunannya — akibatnya bar tombol fixed di
+   /link dan /menu/[id] ikut ter-scroll bersama halaman, bukan nempel di
+   layar. Efek slide digantikan `translate` (properti terpisah yang tidak
+   berdiri sendiri sebagai containing block). */
 main {
   animation: pageReveal 0.8s cubic-bezier(0.165, 0.84, 0.44, 1) forwards;
 }
 
 @keyframes pageReveal {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; translate: 0 10px; }
+  to { opacity: 1; translate: none; }
 }
 
 

@@ -24,7 +24,7 @@ export default function PromoPopupClient({ imageUrl }: { imageUrl: string }) {
 
   return (
     <div className="promo-overlay">
-      <style>{`
+      <style suppressHydrationWarning>{`
         .promo-overlay {
           position: fixed;
           top: 0;
@@ -103,6 +103,8 @@ export default function PromoPopupClient({ imageUrl }: { imageUrl: string }) {
         <img 
           src={imageUrl} 
           alt="Promo Spesial Svarga Dimsum" 
+          loading="lazy"
+          decoding="async"
           className="promo-image"
         />
       </div>

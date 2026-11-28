@@ -1,28 +1,21 @@
 import { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { createClient } from '@/utils/supabase/server';
 import Link from 'next/link';
-
-import { createClient as createSupabaseClient } from '@supabase/supabase-js';
+import { getPublicOutlets } from '@/lib/data/public';
+import { resolveOutletPhone, safeImageSrc } from '@/lib/order';
 
 export async function generateStaticParams() {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-  const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
-  if (!supabaseUrl || !supabaseKey) return [];
-
-  const supabase = createSupabaseClient(supabaseUrl, supabaseKey);
-  const { data: outlets } = await supabase.from('outlets').select('slug').eq('is_active', true);
-  
-  return (outlets || []).map((outlet) => ({
+  const outlets = await getPublicOutlets();
+  return outlets.map((outlet) => ({
     slug: outlet.slug,
   }));
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const resolvedParams = await params;
-  const supabase = await createClient();
-  const { data: outlet } = await supabase.from('outlets').select('*').eq('slug', resolvedParams.slug).single();
-  
+  const outlets = await getPublicOutlets();
+  const outlet = outlets.find((item) => item.slug === resolvedParams.slug);
+
   if (!outlet) {
     return { title: 'Outlet Tidak Ditemukan' };
   }
@@ -38,31 +31,33 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 
   return {
     title: `${outlet.name}`,
-    description: `${outlet.description} Berlokasi di ${outlet.address}. Nikmati dimsum premium terbaik di kawasan ${outlet.slug}.`,
+    description: `${outlet.description || outlet.name} Berlokasi di ${outlet.address}. Nikmati dimsum premium terbaik di kawasan ${outlet.slug}.`,
     keywords: keywords.join(', '),
     openGraph: {
       title: `${outlet.name} | Svarga Dimsum`,
-      description: outlet.description,
-      images: [outlet.image],
+      description: outlet.description || `${outlet.name} - ${outlet.address}`,
+      images: [safeImageSrc(outlet.image, '/img/DimsumMentai.jpeg')],
     }
   };
 }
 
 export default async function OutletDetailPage({ params }: { params: Promise<{ slug: string }> }) {
   const resolvedParams = await params;
-  const supabase = await createClient();
-  const { data: outlet } = await supabase.from('outlets').select('*').eq('slug', resolvedParams.slug).single();
+  const outlets = await getPublicOutlets();
+  const outlet = outlets.find((item) => item.slug === resolvedParams.slug);
 
   if (!outlet) {
     notFound();
   }
 
+  const outletImg = safeImageSrc(outlet.image, '/img/DimsumMentai.jpeg');
+  const waPhone = resolveOutletPhone(outlet);
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "Restaurant",
     "name": outlet.name,
     "description": outlet.description,
-    "image": `https://svargadimsum.com${outlet.image}`,
+    "image": outletImg.startsWith('http') ? outletImg : `https://svargadimsum.com${outletImg}`,
     "address": {
       "@type": "PostalAddress",
       "streetAddress": outlet.address,
@@ -85,7 +80,7 @@ export default async function OutletDetailPage({ params }: { params: Promise<{ s
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
       <h1 className="sr-only">Detail Outlet {outlet.name}</h1>
-      <style>{`
+      <style suppressHydrationWarning>{`
         .detail-card {
           max-width: 1100px;
           margin: 0 auto;
@@ -206,7 +201,7 @@ export default async function OutletDetailPage({ params }: { params: Promise<{ s
           transform: translateX(-5px);
         }
       `}</style>
-      <section style={{ paddingTop: '8rem', paddingBottom: '6rem', paddingLeft: '5%', paddingRight: '5%', background: '#FFFDF9', minHeight: '80vh' }}>
+      <section style={{ paddingTop: '8rem', paddingBottom: '6rem', paddingLeft: '5%', paddingRight: '5%', background: '#FFFDF9', minHeight: '80dvh' }}>
         
         <div style={{ maxWidth: '1100px', margin: '0 auto', marginBottom: '2rem' }}>
           <Link href="/outlet" className="back-link">
@@ -218,8 +213,10 @@ export default async function OutletDetailPage({ params }: { params: Promise<{ s
           <div className="detail-grid">
             <div className="image-container">
               <img 
-                src={outlet.image} 
+                src={outletImg} 
                 alt={outlet.name} 
+                loading="lazy"
+                decoding="async"
                 style={{ width: '100%', height: 'auto', maxHeight: '500px', objectFit: 'contain', borderRadius: '16px' }} 
               />
             </div>
@@ -278,7 +275,7 @@ export default async function OutletDetailPage({ params }: { params: Promise<{ s
                   <i className="fas fa-directions"></i> Petunjuk Arah
                 </a>
                 <a 
-                  href={`https://wa.me/${outlet.phone?.replace(/[^0-9]/g, '')}`} 
+                  href={`https://wa.me/${waPhone}`} 
                   target="_blank" 
                   rel="noopener noreferrer" 
                   className="detail-btn btn-secondary" 
@@ -290,17 +287,20 @@ export default async function OutletDetailPage({ params }: { params: Promise<{ s
             </div>
           </div>
           
-          <div style={{ width: '100%', height: '450px', borderTop: '1px solid #f0f0f0' }}>
-            <iframe 
-              src={outlet.map_url} 
-              width="100%" 
-              height="100%" 
-              style={{ border: 0 }} 
-              allowFullScreen 
-              loading="lazy" 
-              referrerPolicy="no-referrer-when-downgrade"
-            ></iframe>
-          </div>
+          {outlet.map_url && (
+            <div style={{ width: '100%', height: '450px', borderTop: '1px solid #f0f0f0' }}>
+              <iframe 
+                src={outlet.map_url} 
+                title={`Peta lokasi ${outlet.name}`}
+                width="100%" 
+                height="100%" 
+                style={{ border: 0 }} 
+                allowFullScreen 
+                loading="lazy" 
+                referrerPolicy="no-referrer-when-downgrade"
+              ></iframe>
+            </div>
+          )}
         </div>
       </section>
     </>

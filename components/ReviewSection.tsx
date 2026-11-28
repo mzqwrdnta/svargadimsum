@@ -1,13 +1,7 @@
 import ReviewSectionClient from './ReviewSectionClient';
-import { createClient } from '@/utils/supabase/server';
+import { getPublicReviews } from '@/lib/data/public';
 
 export default async function ReviewSection() {
-  const supabase = await createClient();
-  const { data: reviews } = await supabase
-    .from('reviews')
-    .select('*')
-    .eq('is_visible', true)
-    .order('created_at', { ascending: false });
-
-  return <ReviewSectionClient initialReviews={reviews || []} />;
+  const reviews = await getPublicReviews();
+  return <ReviewSectionClient initialReviews={reviews} />;
 }

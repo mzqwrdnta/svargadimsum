@@ -1,10 +1,33 @@
 import type { Metadata } from "next";
-import Script from "next/script";
+import { Inter, Poppins, Titan_One } from "next/font/google";
 import AnalyticsTracker from '@/components/AnalyticsTracker';
 import LayoutShell from './LayoutShell';
 import PromoPopup from '@/components/PromoPopup';
 import Footer from '@/components/Footer';
+import { getPublicSiteSettings } from '@/lib/data/public';
+import { normalizeFrozenConfig } from '@/lib/frozen';
 import "./globals.css";
+
+const inter = Inter({
+  subsets: ["latin"],
+  weight: ["400", "600", "700"],
+  variable: "--font-inter",
+  display: "swap",
+});
+
+const poppins = Poppins({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-poppins",
+  display: "swap",
+});
+
+const titanOne = Titan_One({
+  subsets: ["latin"],
+  weight: "400",
+  variable: "--font-titan",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://svargadimsum.com"),
@@ -49,25 +72,29 @@ const jsonLd = {
   "contactPoint": { "@type": "ContactPoint", "telephone": "+62-821-2314-9872", "contactType": "customer service", "areaServed": "ID", "availableLanguage": "Indonesian" }
 };
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  const settings = await getPublicSiteSettings();
+  const frozenConfig = normalizeFrozenConfig(settings.frozen_config);
+
   return (
-    <html lang="id" suppressHydrationWarning>
+    <html
+      lang="id"
+      className={`${inter.variable} ${poppins.variable} ${titanOne.variable}`}
+      suppressHydrationWarning
+    >
       <body suppressHydrationWarning>
         <AnalyticsTracker />
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
         <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;500;700&display=swap" rel="stylesheet" />
-        <link href="https://fonts.googleapis.com/css2?family=Titan+One&family=Baloo+2:wght@700&family=Cabin:wght@500&family=Nunito:wght@400;600&family=Poppins:wght@600&display=swap" rel="stylesheet" />
-        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Lato:wght@400;700&family=Playfair+Display:wght@600;700&family=Quicksand:wght@500;600&family=Urbanist:wght@500&display=swap" rel="stylesheet" />
 
-        <LayoutShell>{children}</LayoutShell>
+        <LayoutShell
+          showFrozenNav={frozenConfig.showInNav}
+          frozenLabel={frozenConfig.navLabel}
+        >
+          {children}
+        </LayoutShell>
         <PromoPopup />
         <Footer />
-
-        <Script src="https://code.iconify.design/iconify-icon/1.0.7/iconify-icon.min.js" strategy="afterInteractive" />
-        <Script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js" strategy="afterInteractive" />
       </body>
     </html>
   );

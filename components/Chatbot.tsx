@@ -24,11 +24,11 @@ interface ConversationContext {
   userPreferences: {
     favoriteFlavor: string | null;
     spiceLevel: string;
-    lastOrder: any;
+    lastOrder: OrderInProgress | null;
     phoneNumber: string | null;
   };
   orderInProgress: OrderInProgress | null;
-  orderHistory: any[];
+  orderHistory: OrderInProgress[];
 }
 
 export default function Chatbot() {

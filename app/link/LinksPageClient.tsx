@@ -1,281 +1,311 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
+import {
+  addToCart,
+  getCartCount,
+  getCartSubtotal,
+  requestCartOpen,
+  requestCheckout,
+} from '@/lib/cart';
+import { MenuItem, displayName, formatRupiah, isRemoteUrl, safeImageSrc } from '@/lib/order';
+import { showNotification } from '@/lib/notify';
+import { useCart } from '@/components/useCart';
+import './link.css';
 
-export default function LinksPageClient({ socialLinks, menuItems }: { socialLinks: any[], menuItems: any[] }) {
-  const [activeTab, setActiveTab] = useState<'links' | 'menu'>('links');
-  const [menuFilter, setMenuFilter] = useState('Semua');
+const FALLBACK_IMAGE = '/img/DimsumMentai.jpeg';
 
-  const menuCategories = ['Semua', ...Array.from(new Set(menuItems.map(item => item.category)))];
+export interface SocialLink {
+  name: string;
+  icon: string;
+  url: string;
+  color: string;
+}
 
-  const filteredMenu = menuFilter === 'Semua' 
-    ? menuItems 
-    : menuItems.filter(item => item.category === menuFilter);
+interface LinksPageClientProps {
+  socialLinks: SocialLink[];
+  menuItems: MenuItem[];
+  categories?: string[];
+}
+
+function toCartEntry(item: MenuItem) {
+  return {
+    id: item.id,
+    name: displayName(item),
+    price: item.price,
+    image: item.image || '',
+  };
+}
+
+export default function LinksPageClient({
+  socialLinks,
+  menuItems,
+  categories: orderedCategories,
+}: LinksPageClientProps) {
+  const [activeTab, setActiveTab] = useState<'menu' | 'links'>('menu');
+  const [category, setCategory] = useState('Semua');
+  const [addedId, setAddedId] = useState<string | null>(null);
+  const cart = useCart();
+
+  const catsRef = useRef<HTMLDivElement>(null);
+  const menuGridRef = useRef<HTMLUListElement>(null);
+
+  const availableItems = menuItems.filter((item) => item.is_available !== false);
+  const categories = orderedCategories?.length
+    ? ['Semua', ...orderedCategories.filter((c) => availableItems.some((item) => item.category === c))]
+    : [
+        'Semua',
+        ...new Set(availableItems.map((item) => item.category).filter(Boolean) as string[]),
+      ];
+  const filteredMenu =
+    category === 'Semua'
+      ? availableItems
+      : availableItems.filter((item) => item.category === category);
+
+  const cartCount = getCartCount(cart);
+  const cartTotal = getCartSubtotal(cart);
+  const showDock = activeTab === 'menu' || cartCount > 0;
+
+  useEffect(() => {
+    if (activeTab !== 'menu') return;
+    const grid = menuGridRef.current;
+    if (!grid || typeof IntersectionObserver === 'undefined') return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    const cards = Array.from(grid.querySelectorAll<HTMLElement>('.lnk-item'));
+    const pending: HTMLElement[] = [];
+
+    for (const card of cards) {
+      card.removeAttribute('data-scroll-reveal');
+      if (card.getBoundingClientRect().top > window.innerHeight * 0.96) {
+        card.setAttribute('data-scroll-reveal', 'pending');
+        pending.push(card);
+      }
+    }
+
+    if (pending.length === 0) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            entry.target.setAttribute('data-scroll-reveal', 'visible');
+            observer.unobserve(entry.target);
+          }
+        }
+      },
+      { threshold: 0.04, rootMargin: '0px 0px 40px 0px' },
+    );
+
+    for (const card of pending) observer.observe(card);
+    return () => observer.disconnect();
+  }, [activeTab, category, filteredMenu.length]);
+
+  const handleCategoryClick = (cat: string, buttonEl: HTMLButtonElement) => {
+    setCategory(cat);
+    buttonEl.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+
+    const catsTop = catsRef.current?.getBoundingClientRect().top ?? 0;
+    if (catsTop < 14) {
+      const targetY = Math.max(0, window.scrollY + catsTop - 16);
+      window.scrollTo({ top: targetY, behavior: 'smooth' });
+    }
+  };
+
+  const quickAdd = (item: MenuItem) => {
+    addToCart(toCartEntry(item));
+    setAddedId(item.id);
+    window.setTimeout(() => setAddedId((current) => (current === item.id ? null : current)), 1200);
+    showNotification(`${displayName(item)} masuk keranjang`, 'success');
+  };
+
+  const startCheckout = () => {
+    if (cartCount === 0) {
+      showNotification('Keranjang masih kosong', 'error');
+      return;
+    }
+    requestCheckout();
+  };
 
   return (
-    <div className="links-container">
-      <style>{`
-        /* Hide global layout elements */
-        .original-style-header, 
-        .modern-footer, 
-        .cart-modern-toggle, 
-        .wa-modern-toggle,
-        .promo-overlay {
-          display: none !important;
-        }
+    <div className={`lnk ${showDock ? 'has-dock' : ''}`}>
+      <div
+        className={`lnk-cartbar ${showDock ? 'is-visible' : ''} ${addedId ? 'is-bumped' : ''}`}
+        aria-hidden={!showDock}
+      >
+        <div className="lnk-cartbar-inner">
+          <button
+            type="button"
+            className="lnk-cartview"
+            onClick={requestCartOpen}
+            aria-label="Lihat dan ubah isi keranjang"
+            tabIndex={showDock ? 0 : -1}
+          >
+            <i className="fas fa-shopping-bag" aria-hidden="true"></i>
+            <span className={`lnk-cartview-badge ${cartCount === 0 ? 'is-empty' : ''}`}>
+              {cartCount}
+            </span>
+          </button>
 
-        .links-container {
-          min-height: 100vh;
-          background: #FFFDF9;
-          padding: 3rem 1.5rem;
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          font-family: 'Inter', sans-serif;
-        }
-        .profile-section {
-          text-align: center;
-          margin-bottom: 2rem;
-        }
-        .profile-img {
-          width: 90px;
-          height: 90px;
-          border-radius: 50%;
-          background: white;
-          box-shadow: 0 10px 25px rgba(255, 107, 53, 0.15);
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          margin: 0 auto 1.2rem;
-          padding: 12px;
-          border: 2px solid #FF6B35;
-        }
-        .profile-img img {
-          width: 100%;
-          height: auto;
-        }
-        .profile-name {
-          font-size: 1.4rem;
-          font-weight: 800;
-          color: #2B1717;
-          margin-bottom: 0.5rem;
-        }
-        .profile-bio {
-          color: #666;
-          font-size: 0.95rem;
-          max-width: 320px;
-          line-height: 1.5;
-        }
-
-        /* Tab System */
-        .tab-container {
-          display: flex;
-          background: #eee;
-          padding: 4px;
-          border-radius: 50px;
-          margin-bottom: 2.5rem;
-          width: 100%;
-          max-width: 300px;
-        }
-        .tab-btn {
-          flex: 1;
-          padding: 10px 20px;
-          border: none;
-          background: transparent;
-          border-radius: 50px;
-          font-weight: 700;
-          font-size: 0.9rem;
-          color: #666;
-          cursor: pointer;
-          transition: all 0.3s;
-        }
-        .tab-btn.active {
-          background: white;
-          color: #FF6B35;
-          box-shadow: 0 4px 10px rgba(0,0,0,0.05);
-        }
-
-        /* Filter System */
-        .filter-bar {
-          display: flex;
-          gap: 10px;
-          overflow-x: auto;
-          width: 100%;
-          max-width: 450px;
-          padding-bottom: 1rem;
-          margin-bottom: 1.5rem;
-          scrollbar-width: none;
-          -webkit-overflow-scrolling: touch;
-        }
-        .filter-bar::-webkit-scrollbar { display: none; }
-        .filter-chip {
-          white-space: nowrap;
-          padding: 8px 16px;
-          background: #f0f0f0;
-          border-radius: 30px;
-          font-size: 0.85rem;
-          font-weight: 700;
-          color: #666;
-          cursor: pointer;
-          transition: all 0.3s;
-          border: 1px solid transparent;
-        }
-        .filter-chip.active {
-          background: #FFF5F0;
-          color: #FF6B35;
-          border-color: #FF6B35;
-        }
-        
-        .social-buttons {
-          width: 100%;
-          max-width: 450px;
-          display: flex;
-          flex-direction: column;
-          gap: 1rem;
-          margin-bottom: 2rem;
-          animation: slideUp 0.4s ease;
-        }
-        .social-btn {
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          gap: 12px;
-          padding: 1.1rem;
-          background: white;
-          border-radius: 18px;
-          text-decoration: none;
-          color: #2B1717;
-          font-weight: 700;
-          box-shadow: 0 4px 15px rgba(0,0,0,0.03);
-          transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-          border: 1px solid rgba(0,0,0,0.01);
-        }
-        .social-btn:hover {
-          transform: translateY(-3px);
-          box-shadow: 0 10px 25px rgba(255, 107, 53, 0.12);
-          border-color: #FF6B35;
-          color: #FF6B35;
-        }
-        
-        .menu-list {
-          width: 100%;
-          max-width: 450px;
-          display: grid;
-          grid-template-columns: 1fr 1fr;
-          gap: 1rem;
-          animation: slideUp 0.4s ease;
-        }
-        .menu-link-card {
-          background: white;
-          border-radius: 20px;
-          overflow: hidden;
-          box-shadow: 0 5px 15px rgba(0,0,0,0.03);
-          text-decoration: none;
-          color: inherit;
-          transition: all 0.3s ease;
-        }
-        .menu-link-card:hover {
-          transform: translateY(-5px);
-          box-shadow: 0 15px 30px rgba(0,0,0,0.06);
-        }
-        .menu-link-img {
-          width: 100%;
-          height: 120px;
-          object-fit: cover;
-        }
-        .menu-link-info {
-          padding: 0.8rem;
-          text-align: center;
-        }
-        .menu-link-name {
-          font-weight: 700;
-          font-size: 0.85rem;
-          color: #2B1717;
-          margin-bottom: 4px;
-          display: block;
-        }
-        .menu-link-price {
-          color: #FF6B35;
-          font-weight: 800;
-          font-size: 0.95rem;
-        }
-
-        @keyframes slideUp {
-          from { opacity: 0; transform: translateY(20px); }
-          to { opacity: 1; transform: translateY(0); }
-        }
-        
-        .links-footer {
-          margin-top: auto;
-          padding-top: 3rem;
-          color: #bbb;
-          font-size: 0.8rem;
-          text-align: center;
-        }
-      `}</style>
-
-      <div className="profile-section">
-        <div className="profile-img">
-          <img src="/logo-loading.svg" alt="Svarga Logo" />
+          <button
+            type="button"
+            className={`lnk-cartbtn ${cartCount === 0 ? 'is-empty' : ''}`}
+            onClick={startCheckout}
+            tabIndex={showDock ? 0 : -1}
+          >
+            <span className="lnk-cartbtn-meta">
+              <span className="lnk-cartbtn-count">
+                {cartCount > 0 ? `${cartCount} item di keranjang` : 'Keranjang masih kosong'}
+              </span>
+              <span className="lnk-cartbtn-total">
+                {cartCount > 0 ? formatRupiah(cartTotal) : 'Pilih menu di bawah'}
+              </span>
+            </span>
+            <span className="lnk-cartbtn-go">
+              Pesan <i className="fas fa-arrow-right" aria-hidden="true"></i>
+            </span>
+          </button>
         </div>
-        <h1 className="profile-name">Svarga Dimsum</h1>
-        <p className="profile-bio">Dimsum Premium dengan cita rasa autentik. Dibuat dengan bahan pilihan terbaik.</p>
       </div>
 
-      <div className="tab-container">
-        <button 
-          className={`tab-btn ${activeTab === 'links' ? 'active' : ''}`}
-          onClick={() => setActiveTab('links')}
-        >
-          Links
-        </button>
-        <button 
-          className={`tab-btn ${activeTab === 'menu' ? 'active' : ''}`}
-          onClick={() => setActiveTab('menu')}
-        >
-          Menu
-        </button>
-      </div>
+      <div className="lnk-inner">
+        <header className="lnk-brand">
+          <div className="lnk-avatar">
+            <Image src="/logo-loading.svg" alt="Svarga Dimsum" width={78} height={78} preload />
+          </div>
+          <h1 className="lnk-name">Svarga Dimsum</h1>
+          <p className="lnk-bio">
+            Dimsum premium dengan cita rasa autentik. Pilih menu, masukkan keranjang, lalu kirim pesanan langsung ke WhatsApp kami.
+          </p>
+        </header>
 
-      {activeTab === 'links' ? (
-        <div className="social-buttons">
-          {socialLinks.map((link) => (
-            <a key={link.name} href={link.url} className="social-btn">
-              <i className={`fas ${link.icon}`} style={{ color: link.color }}></i>
-              {link.name}
-            </a>
-          ))}
+        <div className={`lnk-tabs ${activeTab === 'links' ? 'is-links' : ''}`} role="tablist" aria-label="Navigasi /link">
+          <span className="lnk-tabs-slider" aria-hidden="true" />
+          <button
+            type="button"
+            role="tab"
+            className="lnk-tab"
+            aria-selected={activeTab === 'menu'}
+            onClick={() => setActiveTab('menu')}
+          >
+            <i className="fas fa-utensils" aria-hidden="true"></i> Menu
+          </button>
+          <button
+            type="button"
+            role="tab"
+            className="lnk-tab"
+            aria-selected={activeTab === 'links'}
+            onClick={() => setActiveTab('links')}
+          >
+            <i className="fas fa-link" aria-hidden="true"></i> Links
+          </button>
         </div>
-      ) : (
-        <>
-          <div className="filter-bar">
-            {menuCategories.map(cat => (
-              <div 
-                key={cat} 
-                className={`filter-chip ${menuFilter === cat ? 'active' : ''}`}
-                onClick={() => setMenuFilter(cat)}
-              >
-                {cat}
+
+        <div key={activeTab} className="lnk-panel">
+          {activeTab === 'menu' ? (
+            <>
+              <div ref={catsRef} className="lnk-cats" role="group" aria-label="Filter kategori">
+                {categories.map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    className="lnk-cat"
+                    aria-pressed={category === cat}
+                    onClick={(e) => handleCategoryClick(cat, e.currentTarget)}
+                  >
+                    {cat}
+                  </button>
+                ))}
               </div>
-            ))}
-          </div>
-          <div className="menu-list">
-            {filteredMenu.map((item) => (
-              <Link key={item.name} href="/menu" className="menu-link-card">
-                <img src={item.image} alt={item.name} className="menu-link-img" />
-                <div className="menu-link-info">
-                  <span className="menu-link-name">{item.name}</span>
-                  <span className="menu-link-price">Rp {item.price.toLocaleString('id-ID')}</span>
-                </div>
-              </Link>
-            ))}
-          </div>
-        </>
-      )}
 
-      <div className="links-footer">
-        <p>&copy; 2025 Svarga Dimsum</p>
+              {filteredMenu.length === 0 ? (
+                <p className="lnk-empty">Belum ada menu tersedia saat ini.</p>
+              ) : (
+                <ul key={category} ref={menuGridRef} className="lnk-menu">
+                  {filteredMenu.map((item, idx) => {
+                    const name = displayName(item);
+                    const justAdded = addedId === item.id;
+                    const imgSrc = safeImageSrc(item.image, FALLBACK_IMAGE);
+
+                    return (
+                      <li
+                        key={item.id}
+                        className="lnk-item"
+                        style={{ '--i': idx } as React.CSSProperties}
+                      >
+                        <Link href={`/menu/${item.id}`} className="lnk-item-media" aria-label={`Lihat detail ${name}`}>
+                          <Image
+                            src={imgSrc}
+                            alt={name}
+                            fill
+                            sizes="(max-width: 640px) 46vw, 280px"
+                            unoptimized={isRemoteUrl(imgSrc)}
+                          />
+                          {item.is_best_seller && (
+                            <span className="lnk-item-badge">
+                              <i className="fas fa-fire" aria-hidden="true"></i> Terlaris
+                            </span>
+                          )}
+                        </Link>
+
+                        <div className="lnk-item-body">
+                          <Link href={`/menu/${item.id}`} className="lnk-item-name">
+                            {name}
+                          </Link>
+
+                          {item.description && <p className="lnk-item-desc">{item.description}</p>}
+
+                          <div className="lnk-item-foot">
+                            <span className="lnk-item-price">{formatRupiah(item.price)}</span>
+                            <button
+                              type="button"
+                              className={`lnk-add ${justAdded ? 'is-added' : ''}`}
+                              onClick={() => quickAdd(item)}
+                              aria-label={`Tambah ${name} ke keranjang`}
+                            >
+                              <i
+                                className={`fas ${justAdded ? 'fa-check' : 'fa-plus'}`}
+                                aria-hidden="true"
+                              ></i>
+                              {justAdded ? 'Ditambahkan' : 'Tambah'}
+                            </button>
+                          </div>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </>
+          ) : (
+            <ul className="lnk-links">
+              {socialLinks.map((link) => {
+                const isExternal = /^https?:\/\//i.test(link.url);
+                return (
+                  <li key={link.name}>
+                    <a
+                      className="lnk-link"
+                      href={link.url}
+                      style={{ '--hover-color': link.color } as React.CSSProperties}
+                      target={isExternal ? '_blank' : undefined}
+                      rel={isExternal ? 'noopener noreferrer' : undefined}
+                    >
+                      <span className="lnk-link-icon">
+                        <i className={`fas ${link.icon}`} aria-hidden="true"></i>
+                      </span>
+                      <span className="lnk-link-name">{link.name}</span>
+                      <i className="fas fa-chevron-right lnk-link-arrow" aria-hidden="true"></i>
+                    </a>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+
+        <p className="lnk-foot">Svarga Dimsum &copy; {new Date().getFullYear()}</p>
       </div>
     </div>
   );

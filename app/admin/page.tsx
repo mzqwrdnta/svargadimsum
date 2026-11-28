@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { createClient } from '@/utils/supabase/server';
 import { adminStyles } from './styles';
 
@@ -8,19 +9,25 @@ export default async function AdminDashboard() {
     { count: menuCount },
     { count: outletCount },
     { count: reviewCount },
-    { count: heroCount },
+    { count: totalViewsCount },
     { data: recentReviews },
     { data: recentViews },
   ] = await Promise.all([
     supabase.from('menu_items').select('*', { count: 'exact', head: true }),
     supabase.from('outlets').select('*', { count: 'exact', head: true }),
     supabase.from('reviews').select('*', { count: 'exact', head: true }),
-    supabase.from('hero_slides').select('*', { count: 'exact', head: true }),
+    supabase.from('page_views').select('*', { count: 'exact', head: true }),
     supabase.from('reviews').select('id, visitor_name, rating, comment, is_visible, created_at').order('created_at', { ascending: false }).limit(5),
     supabase.from('page_views').select('id, visitor_id, page_path, device_type, created_at').order('created_at', { ascending: false }).limit(20),
   ]);
 
-  const uniqueVisitors = new Set(recentViews?.map(v => v.visitor_id || v.id)).size || 0;
+  const quickActions = [
+    { href: '/admin/menu', label: 'Kelola Menu & Kategori', desc: 'Atur urutan menu & tambah kategori' },
+    { href: '/admin/frozen', label: 'Frozen Page', desc: 'Atur halaman Coming Soon & menu Frozen' },
+    { href: '/admin/game', label: 'Memory Game', desc: 'Pengaturan game, voucher & pemenang' },
+    { href: '/admin/outlets', label: 'Outlets', desc: 'Cabang, alamat & WhatsApp toko' },
+    { href: '/admin/settings', label: 'Site Settings', desc: 'Promo popup, kontak & sosial link' },
+  ];
 
   return (
     <>
@@ -29,7 +36,7 @@ export default async function AdminDashboard() {
         <div className="admin-page-header">
           <div>
             <h1 className="admin-page-title">Dashboard</h1>
-            <p className="admin-page-subtitle">Overview of your website</p>
+            <p className="admin-page-subtitle">Ringkasan website &amp; akses cepat manajemen Svarga Dimsum</p>
           </div>
         </div>
 
@@ -66,30 +73,43 @@ export default async function AdminDashboard() {
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#a855f7" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
             </div>
             <div>
-              <div className="admin-stat-value">{uniqueVisitors}</div>
-              <div className="admin-stat-label">Recent Visitors</div>
+              <div className="admin-stat-value">{totalViewsCount || 0}</div>
+              <div className="admin-stat-label">Total Page Views</div>
             </div>
           </div>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
+        <div className="admin-stat-grid" style={{ marginBottom: '24px' }}>
+          {quickActions.map((qa) => (
+            <Link
+              key={qa.href}
+              href={qa.href}
+              className="admin-card"
+              style={{ padding: '16px 18px', textDecoration: 'none', color: 'inherit', display: 'flex', flexDirection: 'column', gap: '4px' }}
+            >
+              <span style={{ fontWeight: 700, fontSize: '14px', color: '#0f172a' }}>{qa.label} →</span>
+              <span style={{ fontSize: '12px', color: '#64748b' }}>{qa.desc}</span>
+            </Link>
+          ))}
+        </div>
+
+        <div className="admin-grid-2">
           <div className="admin-card">
             <div className="admin-card-header">
               <div className="admin-card-title">Recent Reviews</div>
+              <Link href="/admin/reviews" className="admin-btn admin-btn-ghost admin-btn-sm">Lihat Semua</Link>
             </div>
-            <div style={{ padding: '0' }}>
+            <div>
               {(!recentReviews || recentReviews.length === 0) ? (
-                <div className="admin-empty" style={{ padding: '32px' }}>
-                  <div>No reviews yet</div>
-                </div>
+                <div className="admin-empty" style={{ padding: '32px' }}>Belum ada review</div>
               ) : (
-                recentReviews.map((review: any) => (
+                recentReviews.map((review) => (
                   <div key={review.id} style={{ padding: '14px 20px', borderBottom: '1px solid #f1f5f9', display: 'flex', alignItems: 'center', gap: '12px' }}>
                     <div style={{ width: '36px', height: '36px', borderRadius: '50%', background: '#f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: '600', fontSize: '13px', color: '#64748b', flexShrink: 0 }}>
                       {review.visitor_name?.charAt(0).toUpperCase()}
                     </div>
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                         <span style={{ fontWeight: '600', fontSize: '13px', color: '#0f172a' }}>{review.visitor_name}</span>
                         <span style={{ color: '#f59e0b', fontSize: '12px' }}>{'★'.repeat(review.rating)}</span>
                         <span className={`admin-badge ${review.is_visible ? 'admin-badge-success' : 'admin-badge-warning'}`} style={{ fontSize: '10px', padding: '2px 6px' }}>
@@ -107,20 +127,21 @@ export default async function AdminDashboard() {
           <div className="admin-card">
             <div className="admin-card-header">
               <div className="admin-card-title">Recent Page Views</div>
+              <Link href="/admin/analytics" className="admin-btn admin-btn-ghost admin-btn-sm">Analytics</Link>
             </div>
-            <div style={{ padding: '0' }}>
+            <div>
               {(!recentViews || recentViews.length === 0) ? (
-                <div className="admin-empty" style={{ padding: '32px' }}>
-                  <div>No page views yet</div>
-                </div>
+                <div className="admin-empty" style={{ padding: '32px' }}>Belum ada data</div>
               ) : (
-                recentViews.slice(0, 8).map((view: any) => (
-                  <div key={view.id} style={{ padding: '12px 20px', borderBottom: '1px solid #f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                recentViews.slice(0, 8).map((view) => (
+                  <div key={view.id} style={{ padding: '12px 20px', borderBottom: '1px solid #f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
                       <span style={{ fontSize: '12px', padding: '3px 8px', borderRadius: '4px', background: '#f1f5f9', color: '#64748b', textTransform: 'capitalize' }}>{view.device_type || 'unknown'}</span>
-                      <span style={{ fontSize: '13px', color: '#334155', fontWeight: '500' }}>{view.page_path}</span>
+                      <span style={{ fontSize: '13px', color: '#334155', fontWeight: '500', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{view.page_path}</span>
                     </div>
-                    <span style={{ fontSize: '11px', color: '#94a3b8' }}>{new Date(view.created_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}</span>
+                    <span style={{ fontSize: '11px', color: '#94a3b8', whiteSpace: 'nowrap' }}>
+                      {new Date(view.created_at).toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit' })}
+                    </span>
                   </div>
                 ))
               )}

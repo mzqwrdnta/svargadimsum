@@ -44,7 +44,6 @@ CREATE TABLE menu_items (
   stars BOOLEAN[] DEFAULT '{true,true,true,true,true}',
   half_star BOOLEAN DEFAULT false,
   reviews INTEGER DEFAULT 0,
-  order_name TEXT,
   sort_order INTEGER DEFAULT 0,
   created_at TIMESTAMPTZ DEFAULT now(),
   updated_at TIMESTAMPTZ DEFAULT now()

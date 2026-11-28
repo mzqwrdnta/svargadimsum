@@ -4,26 +4,31 @@ import { adminStyles } from '../styles';
 export default async function AnalyticsPage() {
   const supabase = await createClient();
 
-  const { data: pageViews } = await supabase
-    .from('page_views')
-    .select('id, created_at, page_path, device_type, browser, os')
-    .order('created_at', { ascending: false })
-    .limit(200);
+  const wibFormatter = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' });
+  const todayWib = wibFormatter.format(new Date());
 
-  const totalViews = pageViews?.length || 0;
+  const [{ count: totalViewsCount }, { data: pageViews }] = await Promise.all([
+    supabase.from('page_views').select('*', { count: 'exact', head: true }),
+    supabase
+      .from('page_views')
+      .select('id, created_at, page_path, device_type, browser, os')
+      .order('created_at', { ascending: false })
+      .limit(300),
+  ]);
+
+  const totalViews = totalViewsCount ?? pageViews?.length ?? 0;
 
   const viewsByPage: Record<string, number> = {};
-  pageViews?.forEach(v => { viewsByPage[v.page_path] = (viewsByPage[v.page_path] || 0) + 1; });
+  pageViews?.forEach((v) => { viewsByPage[v.page_path] = (viewsByPage[v.page_path] || 0) + 1; });
   const topPages = Object.entries(viewsByPage).sort((a, b) => b[1] - a[1]).slice(0, 8);
 
   const deviceTypes: Record<string, number> = {};
-  pageViews?.forEach(v => { deviceTypes[v.device_type || 'unknown'] = (deviceTypes[v.device_type || 'unknown'] || 0) + 1; });
+  pageViews?.forEach((v) => { deviceTypes[v.device_type || 'unknown'] = (deviceTypes[v.device_type || 'unknown'] || 0) + 1; });
 
-  const browserTypes: Record<string, number> = {};
-  pageViews?.forEach(v => { browserTypes[v.browser || 'unknown'] = (browserTypes[v.browser || 'unknown'] || 0) + 1; });
-
-  const today = new Date().toISOString().split('T')[0];
-  const todayViews = pageViews?.filter(v => v.created_at?.startsWith(today)).length || 0;
+  const todayViews = pageViews?.filter((v) => {
+    if (!v.created_at) return false;
+    return wibFormatter.format(new Date(v.created_at)) === todayWib;
+  }).length || 0;
 
   return (
     <>
@@ -32,7 +37,7 @@ export default async function AnalyticsPage() {
         <div className="admin-page-header">
           <div>
             <h1 className="admin-page-title">Analytics</h1>
-            <p className="admin-page-subtitle">Track visitor activity and page performance</p>
+            <p className="admin-page-subtitle">Pantau aktivitas pengunjung dan halaman paling populer (WIB)</p>
           </div>
         </div>
 
@@ -52,7 +57,7 @@ export default async function AnalyticsPage() {
             </div>
             <div>
               <div className="admin-stat-value">{todayViews}</div>
-              <div className="admin-stat-label">Views Today</div>
+              <div className="admin-stat-label">Views Hari Ini (WIB)</div>
             </div>
           </div>
           <div className="admin-stat-card">
@@ -61,19 +66,19 @@ export default async function AnalyticsPage() {
             </div>
             <div>
               <div className="admin-stat-value">{topPages.length}</div>
-              <div className="admin-stat-label">Unique Pages</div>
+              <div className="admin-stat-label">Halaman Unik</div>
             </div>
           </div>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px', marginBottom: '20px' }}>
+        <div className="admin-grid-2" style={{ marginBottom: '20px' }}>
           <div className="admin-card">
             <div className="admin-card-header">
-              <div className="admin-card-title">Top Pages</div>
+              <div className="admin-card-title">Halaman Terpopuler</div>
             </div>
-            <div style={{ padding: '0' }}>
+            <div>
               {topPages.length === 0 ? (
-                <div className="admin-empty" style={{ padding: '24px' }}>No data yet</div>
+                <div className="admin-empty" style={{ padding: '24px' }}>Belum ada data</div>
               ) : topPages.map(([page, count], idx) => {
                 const maxCount = topPages[0]?.[1] || 1;
                 const pct = Math.round((count / maxCount) * 100);
@@ -81,10 +86,10 @@ export default async function AnalyticsPage() {
                   <div key={idx} style={{ padding: '12px 20px', borderBottom: '1px solid #f1f5f9' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
                       <span style={{ fontSize: '13px', fontWeight: '500', color: '#0f172a' }}>{page}</span>
-                      <span style={{ fontSize: '12px', fontWeight: '600', color: '#FF6B35' }}>{count}</span>
+                      <span style={{ fontSize: '12px', fontWeight: '700', color: '#FF6B35' }}>{count}</span>
                     </div>
-                    <div style={{ height: '4px', background: '#f1f5f9', borderRadius: '2px', overflow: 'hidden' }}>
-                      <div style={{ height: '100%', width: `${pct}%`, background: 'linear-gradient(90deg, #FF6B35, #FF8F5E)', borderRadius: '2px', transition: 'width 0.3s' }} />
+                    <div style={{ height: '5px', background: '#f1f5f9', borderRadius: '3px', overflow: 'hidden' }}>
+                      <div style={{ height: '100%', width: `${pct}%`, background: 'linear-gradient(90deg, #FF6B35, #FF8F5E)', borderRadius: '3px' }} />
                     </div>
                   </div>
                 );
@@ -94,11 +99,11 @@ export default async function AnalyticsPage() {
 
           <div className="admin-card">
             <div className="admin-card-header">
-              <div className="admin-card-title">Devices</div>
+              <div className="admin-card-title">Perangkat Pengunjung</div>
             </div>
             <div style={{ padding: '20px' }}>
               {Object.entries(deviceTypes).length === 0 ? (
-                <div className="admin-empty">No data yet</div>
+                <div className="admin-empty">Belum ada data</div>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
                   {Object.entries(deviceTypes).sort((a, b) => b[1] - a[1]).map(([device, count]) => {
@@ -108,7 +113,7 @@ export default async function AnalyticsPage() {
                     return (
                       <div key={device}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
-                          <span style={{ textTransform: 'capitalize', fontSize: '13px', fontWeight: '500', color: '#334155' }}>{device}</span>
+                          <span style={{ textTransform: 'capitalize', fontSize: '13px', fontWeight: '600', color: '#334155' }}>{device}</span>
                           <span style={{ fontSize: '12px', color: '#64748b' }}>{count} ({pct}%)</span>
                         </div>
                         <div style={{ height: '6px', background: '#f1f5f9', borderRadius: '3px', overflow: 'hidden' }}>
@@ -125,30 +130,34 @@ export default async function AnalyticsPage() {
 
         <div className="admin-card">
           <div className="admin-card-header">
-            <div className="admin-card-title">Recent Visitor Log</div>
+            <div className="admin-card-title">Log Pengunjung Terbaru</div>
           </div>
-          <table className="admin-table">
-            <thead>
-              <tr>
-                <th>Time</th>
-                <th>Page</th>
-                <th>Device</th>
-                <th>Browser</th>
-                <th>OS</th>
-              </tr>
-            </thead>
-            <tbody>
-              {pageViews?.slice(0, 15).map((view) => (
-                <tr key={view.id}>
-                  <td style={{ fontSize: '12px', color: '#64748b', whiteSpace: 'nowrap' }}>{new Date(view.created_at).toLocaleString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</td>
-                  <td><span className="admin-badge admin-badge-info">{view.page_path}</span></td>
-                  <td style={{ textTransform: 'capitalize' }}>{view.device_type}</td>
-                  <td>{view.browser}</td>
-                  <td>{view.os}</td>
+          <div className="admin-table-wrap">
+            <table className="admin-table">
+              <thead>
+                <tr>
+                  <th>Waktu (WIB)</th>
+                  <th>Halaman</th>
+                  <th>Perangkat</th>
+                  <th>Browser</th>
+                  <th>OS</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {pageViews?.slice(0, 20).map((view) => (
+                  <tr key={view.id}>
+                    <td style={{ fontSize: '12px', color: '#64748b', whiteSpace: 'nowrap' }}>
+                      {new Date(view.created_at).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                    </td>
+                    <td><span className="admin-badge admin-badge-info">{view.page_path}</span></td>
+                    <td style={{ textTransform: 'capitalize' }}>{view.device_type}</td>
+                    <td>{view.browser}</td>
+                    <td>{view.os}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
     </>

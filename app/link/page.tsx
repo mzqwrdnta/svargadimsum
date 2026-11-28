@@ -1,17 +1,13 @@
-import { createClient } from '@/utils/supabase/server';
-import LinksPageClient from './LinksPageClient';
+import { getPublicMenuItems, getPublicSiteSettings, mergeOrderedCategories } from '@/lib/data/public';
+import LinksPageClient, { type SocialLink } from './LinksPageClient';
 
 export default async function LinksPage() {
-  const supabase = await createClient();
-  const { data: settings } = await supabase.from('site_settings').select('*');
-  const { data: menuItems } = await supabase.from('menu_items').select('*').order('sort_order', { ascending: true });
-  
-  const settingsObj = settings?.reduce((acc, curr) => {
-    acc[curr.key] = curr.value;
-    return acc;
-  }, {}) || {};
+  const [settingsObj, menuItems] = await Promise.all([
+    getPublicSiteSettings(),
+    getPublicMenuItems(false),
+  ]);
 
-  const defaultSocialLinks = [
+  const defaultSocialLinks: SocialLink[] = [
     { name: 'Website Utama', icon: 'fa-globe', url: '/', color: '#FF6B35' },
     { name: 'WhatsApp Admin', icon: 'fa-whatsapp', url: 'https://wa.me/6282123149872', color: '#25D366' },
     { name: 'GoFood', icon: 'fa-motorcycle', url: 'https://gofood.co.id/', color: '#EE2737' },
@@ -21,7 +17,9 @@ export default async function LinksPage() {
     { name: 'Instagram', icon: 'fa-instagram', url: 'https://www.instagram.com/svarga.foodies/', color: '#E4405F' },
   ];
 
-  const socialLinks = settingsObj.social_links || defaultSocialLinks;
+  const socialLinks = (settingsObj.social_links as SocialLink[] | undefined) || defaultSocialLinks;
+  const availableItems = menuItems.filter((item) => item.is_available !== false);
+  const categories = mergeOrderedCategories(settingsObj.menu_categories, availableItems);
 
-  return <LinksPageClient socialLinks={socialLinks} menuItems={menuItems || []} />;
+  return <LinksPageClient socialLinks={socialLinks} menuItems={availableItems} categories={categories} />;
 }
