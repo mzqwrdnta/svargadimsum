@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import {
@@ -13,9 +13,21 @@ import {
 import { MenuItem, displayName, formatRupiah, isRemoteUrl, safeImageSrc } from '@/lib/order';
 import { showNotification } from '@/lib/notify';
 import { useCart } from '@/components/useCart';
+import {
+  ArrowRightIcon,
+  CheckIcon,
+  ChevronRightIcon,
+  FlameIcon,
+  LinkChainIcon,
+  PlusIcon,
+  ShoppingBagIcon,
+  SocialPlatformIcon,
+  UtensilsIcon,
+} from './LinkIcons';
 import './link.css';
 
 const FALLBACK_IMAGE = '/img/DimsumMentai.jpeg';
+const MENU_BATCH_SIZE = 8;
 
 export interface SocialLink {
   name: string;
@@ -39,6 +51,10 @@ function toCartEntry(item: MenuItem) {
   };
 }
 
+function markMediaLoaded(img: HTMLImageElement | null) {
+  img?.parentElement?.setAttribute('data-loaded', '1');
+}
+
 export default function LinksPageClient({
   socialLinks,
   menuItems,
@@ -46,11 +62,13 @@ export default function LinksPageClient({
 }: LinksPageClientProps) {
   const [activeTab, setActiveTab] = useState<'menu' | 'links'>('menu');
   const [category, setCategory] = useState('Semua');
+  const [visibleCount, setVisibleCount] = useState(MENU_BATCH_SIZE);
   const [addedId, setAddedId] = useState<string | null>(null);
+  const [isPending, startTransition] = useTransition();
   const cart = useCart();
 
   const catsRef = useRef<HTMLDivElement>(null);
-  const menuGridRef = useRef<HTMLUListElement>(null);
+  const sentinelRef = useRef<HTMLDivElement>(null);
 
   const availableItems = menuItems.filter((item) => item.is_available !== false);
   const categories = orderedCategories?.length
@@ -64,47 +82,43 @@ export default function LinksPageClient({
       ? availableItems
       : availableItems.filter((item) => item.category === category);
 
+  const visibleMenu = filteredMenu.slice(0, visibleCount);
+  const hasMoreMenu = visibleCount < filteredMenu.length;
+
   const cartCount = getCartCount(cart);
   const cartTotal = getCartSubtotal(cart);
   const showDock = activeTab === 'menu' || cartCount > 0;
 
   useEffect(() => {
-    if (activeTab !== 'menu') return;
-    const grid = menuGridRef.current;
-    if (!grid || typeof IntersectionObserver === 'undefined') return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (activeTab !== 'menu' || !hasMoreMenu) return;
+    const sentinel = sentinelRef.current;
+    if (!sentinel) return;
 
-    const cards = Array.from(grid.querySelectorAll<HTMLElement>('.lnk-item'));
-    const pending: HTMLElement[] = [];
-
-    for (const card of cards) {
-      card.removeAttribute('data-scroll-reveal');
-      if (card.getBoundingClientRect().top > window.innerHeight * 0.96) {
-        card.setAttribute('data-scroll-reveal', 'pending');
-        pending.push(card);
-      }
+    if (typeof IntersectionObserver === 'undefined') {
+      const timer = window.setTimeout(() => setVisibleCount(filteredMenu.length), 0);
+      return () => window.clearTimeout(timer);
     }
-
-    if (pending.length === 0) return;
 
     const observer = new IntersectionObserver(
       (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            entry.target.setAttribute('data-scroll-reveal', 'visible');
-            observer.unobserve(entry.target);
-          }
+        if (entries.some((entry) => entry.isIntersecting)) {
+          startTransition(() => {
+            setVisibleCount((prev) => Math.min(filteredMenu.length, prev + MENU_BATCH_SIZE));
+          });
         }
       },
-      { threshold: 0.04, rootMargin: '0px 0px 40px 0px' },
+      { rootMargin: '260px 0px' },
     );
 
-    for (const card of pending) observer.observe(card);
+    observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [activeTab, category, filteredMenu.length]);
+  }, [activeTab, hasMoreMenu, filteredMenu.length]);
 
   const handleCategoryClick = (cat: string, buttonEl: HTMLButtonElement) => {
-    setCategory(cat);
+    startTransition(() => {
+      setCategory(cat);
+      setVisibleCount(MENU_BATCH_SIZE);
+    });
     buttonEl.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
 
     const catsTop = catsRef.current?.getBoundingClientRect().top ?? 0;
@@ -114,10 +128,17 @@ export default function LinksPageClient({
     }
   };
 
+  const switchTab = (nextTab: 'menu' | 'links') => {
+    if (nextTab === activeTab) return;
+    startTransition(() => {
+      setActiveTab(nextTab);
+    });
+  };
+
   const quickAdd = (item: MenuItem) => {
     addToCart(toCartEntry(item));
     setAddedId(item.id);
-    window.setTimeout(() => setAddedId((current) => (current === item.id ? null : current)), 1200);
+    window.setTimeout(() => setAddedId((current) => (current === item.id ? null : current)), 1100);
     showNotification(`${displayName(item)} masuk keranjang`, 'success');
   };
 
@@ -143,7 +164,7 @@ export default function LinksPageClient({
             aria-label="Lihat dan ubah isi keranjang"
             tabIndex={showDock ? 0 : -1}
           >
-            <i className="fas fa-shopping-bag" aria-hidden="true"></i>
+            <ShoppingBagIcon />
             <span className={`lnk-cartview-badge ${cartCount === 0 ? 'is-empty' : ''}`}>
               {cartCount}
             </span>
@@ -164,7 +185,7 @@ export default function LinksPageClient({
               </span>
             </span>
             <span className="lnk-cartbtn-go">
-              Pesan <i className="fas fa-arrow-right" aria-hidden="true"></i>
+              Pesan <ArrowRightIcon />
             </span>
           </button>
         </div>
@@ -188,22 +209,22 @@ export default function LinksPageClient({
             role="tab"
             className="lnk-tab"
             aria-selected={activeTab === 'menu'}
-            onClick={() => setActiveTab('menu')}
+            onClick={() => switchTab('menu')}
           >
-            <i className="fas fa-utensils" aria-hidden="true"></i> Menu
+            <UtensilsIcon /> Menu
           </button>
           <button
             type="button"
             role="tab"
             className="lnk-tab"
             aria-selected={activeTab === 'links'}
-            onClick={() => setActiveTab('links')}
+            onClick={() => switchTab('links')}
           >
-            <i className="fas fa-link" aria-hidden="true"></i> Links
+            <LinkChainIcon /> Links
           </button>
         </div>
 
-        <div key={activeTab} className="lnk-panel">
+        <div key={activeTab} className={`lnk-panel ${isPending ? 'is-pending' : ''}`}>
           {activeTab === 'menu' ? (
             <>
               <div ref={catsRef} className="lnk-cats" role="group" aria-label="Filter kategori">
@@ -223,60 +244,90 @@ export default function LinksPageClient({
               {filteredMenu.length === 0 ? (
                 <p className="lnk-empty">Belum ada menu tersedia saat ini.</p>
               ) : (
-                <ul key={category} ref={menuGridRef} className="lnk-menu">
-                  {filteredMenu.map((item, idx) => {
-                    const name = displayName(item);
-                    const justAdded = addedId === item.id;
-                    const imgSrc = safeImageSrc(item.image, FALLBACK_IMAGE);
+                <>
+                  <ul key={category} className="lnk-menu">
+                    {visibleMenu.map((item, idx) => {
+                      const name = displayName(item);
+                      const justAdded = addedId === item.id;
+                      const imgSrc = safeImageSrc(item.image, FALLBACK_IMAGE);
 
-                    return (
-                      <li
-                        key={item.id}
-                        className="lnk-item"
-                        style={{ '--i': idx } as React.CSSProperties}
-                      >
-                        <Link href={`/menu/${item.id}`} className="lnk-item-media" aria-label={`Lihat detail ${name}`}>
-                          <Image
-                            src={imgSrc}
-                            alt={name}
-                            fill
-                            sizes="(max-width: 640px) 46vw, 280px"
-                            unoptimized={isRemoteUrl(imgSrc)}
-                          />
-                          {item.is_best_seller && (
-                            <span className="lnk-item-badge">
-                              <i className="fas fa-fire" aria-hidden="true"></i> Terlaris
-                            </span>
-                          )}
-                        </Link>
-
-                        <div className="lnk-item-body">
-                          <Link href={`/menu/${item.id}`} className="lnk-item-name">
-                            {name}
+                      return (
+                        <li
+                          key={item.id}
+                          className="lnk-item"
+                          style={{ '--i': idx } as React.CSSProperties}
+                        >
+                          <Link href={`/menu/${item.id}`} className="lnk-item-media" aria-label={`Lihat detail ${name}`}>
+                            <Image
+                              ref={(el) => {
+                                if (el?.complete && el.naturalWidth > 0) markMediaLoaded(el);
+                              }}
+                              src={imgSrc}
+                              alt={name}
+                              fill
+                              sizes="(max-width: 640px) 46vw, 280px"
+                              loading={idx < 4 ? 'eager' : 'lazy'}
+                              decoding="async"
+                              fetchPriority={idx < 2 ? 'high' : 'auto'}
+                              unoptimized={isRemoteUrl(imgSrc)}
+                              onLoad={(e) => markMediaLoaded(e.currentTarget)}
+                              onError={(e) => {
+                                const img = e.currentTarget;
+                                if (!img.dataset.fb) {
+                                  img.dataset.fb = '1';
+                                  img.src = FALLBACK_IMAGE;
+                                }
+                                markMediaLoaded(img);
+                              }}
+                            />
+                            {item.is_best_seller && (
+                              <span className="lnk-item-badge">
+                                <FlameIcon /> Terlaris
+                              </span>
+                            )}
                           </Link>
 
-                          {item.description && <p className="lnk-item-desc">{item.description}</p>}
+                          <div className="lnk-item-body">
+                            <Link href={`/menu/${item.id}`} className="lnk-item-name">
+                              {name}
+                            </Link>
 
-                          <div className="lnk-item-foot">
-                            <span className="lnk-item-price">{formatRupiah(item.price)}</span>
-                            <button
-                              type="button"
-                              className={`lnk-add ${justAdded ? 'is-added' : ''}`}
-                              onClick={() => quickAdd(item)}
-                              aria-label={`Tambah ${name} ke keranjang`}
-                            >
-                              <i
-                                className={`fas ${justAdded ? 'fa-check' : 'fa-plus'}`}
-                                aria-hidden="true"
-                              ></i>
-                              {justAdded ? 'Ditambahkan' : 'Tambah'}
-                            </button>
+                            {item.description && <p className="lnk-item-desc">{item.description}</p>}
+
+                            <div className="lnk-item-foot">
+                              <span className="lnk-item-price">{formatRupiah(item.price)}</span>
+                              <button
+                                type="button"
+                                className={`lnk-add ${justAdded ? 'is-added' : ''}`}
+                                onClick={() => quickAdd(item)}
+                                aria-label={`Tambah ${name} ke keranjang`}
+                              >
+                                {justAdded ? <CheckIcon /> : <PlusIcon />}
+                                {justAdded ? 'Ditambahkan' : 'Tambah'}
+                              </button>
+                            </div>
                           </div>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
+                        </li>
+                      );
+                    })}
+                  </ul>
+
+                  {hasMoreMenu && (
+                    <div ref={sentinelRef} className="lnk-sentinel" aria-hidden="true">
+                      <div className="lnk-menu">
+                        {[0, 1].map((n) => (
+                          <div key={n} className="lnk-skel-card">
+                            <div className="lnk-skel lnk-skel-thumb" />
+                            <div className="lnk-skel lnk-skel-line" />
+                            <div className="lnk-skel lnk-skel-line is-sm" />
+                            <div className="lnk-skel lnk-skel-price" />
+                            <div className="lnk-skel lnk-skel-btn" />
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </>
               )}
             </>
           ) : (
@@ -293,10 +344,12 @@ export default function LinksPageClient({
                       rel={isExternal ? 'noopener noreferrer' : undefined}
                     >
                       <span className="lnk-link-icon">
-                        <i className={`fas ${link.icon}`} aria-hidden="true"></i>
+                        <SocialPlatformIcon icon={link.icon} />
                       </span>
                       <span className="lnk-link-name">{link.name}</span>
-                      <i className="fas fa-chevron-right lnk-link-arrow" aria-hidden="true"></i>
+                      <span className="lnk-link-arrow">
+                        <ChevronRightIcon />
+                      </span>
                     </a>
                   </li>
                 );

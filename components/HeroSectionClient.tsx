@@ -14,8 +14,8 @@ export default function HeroSectionClient({ slides }: { slides: HeroSlide[] }) {
   const safeSlides = slides.length > 0 ? slides : [{ image: '/img/dimsum_ori.png', product_name: 'Dimsum Ori' }];
   const [index, setIndex] = useState(0);
   const [isSwitching, setIsSwitching] = useState(false);
-  const [scrollRotate, setScrollRotate] = useState(0);
   const switchTimerRef = useRef<number | null>(null);
+  const mainImgRef = useRef<HTMLImageElement>(null);
 
   const scrollToOrder = () => {
     const el = document.getElementById('menu');
@@ -50,11 +50,20 @@ export default function HeroSectionClient({ slides }: { slides: HeroSlide[] }) {
   }, [index, safeSlides.length, changeImage]);
 
   useEffect(() => {
+    let rafId = 0;
     const handleScroll = () => {
-      setScrollRotate(Math.min(25, window.scrollY * 0.08));
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        const deg = Math.min(25, window.scrollY * 0.08);
+        mainImgRef.current?.style.setProperty('--hero-rot', `${deg}deg`);
+      });
     };
     window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => window.removeEventListener('scroll', handleScroll);
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      window.removeEventListener('scroll', handleScroll);
+    };
   }, []);
 
   const activeSlide = safeSlides[index] || safeSlides[0];
@@ -104,14 +113,12 @@ export default function HeroSectionClient({ slides }: { slides: HeroSlide[] }) {
           <div className="hero-image-wrapper">
             <div className="hero-circle-bg" aria-hidden="true"></div>
             <img
+              ref={mainImgRef}
               src={mainSrc}
               alt={activeSlide.product_name || 'Svarga Dimsum'}
               fetchPriority="high"
               decoding="async"
               className={`hero-main-img ${isSwitching ? 'is-switching' : ''}`}
-              style={{
-                transform: isSwitching ? undefined : `rotate(${scrollRotate}deg)`,
-              }}
             />
             <div className="hero-product-label" id="product-name">
               {activeSlide.product_name}

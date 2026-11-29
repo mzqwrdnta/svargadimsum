@@ -170,6 +170,7 @@
   object-fit: contain;
   z-index: 2;
   filter: drop-shadow(0 30px 40px rgba(0, 0, 0, 0.2));
+  transform: rotate(var(--hero-rot, 0deg));
   transition: opacity 0.28s ease, transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
   will-change: transform, opacity;
 }

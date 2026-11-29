@@ -1,7 +1,9 @@
+import { Suspense } from 'react';
 import { getPublicMenuItems, getPublicSiteSettings, mergeOrderedCategories } from '@/lib/data/public';
 import LinksPageClient, { type SocialLink } from './LinksPageClient';
+import LinksSkeleton from './LinksSkeleton';
 
-export default async function LinksPage() {
+async function LinksContent() {
   const [settingsObj, menuItems] = await Promise.all([
     getPublicSiteSettings(),
     getPublicMenuItems(false),
@@ -22,4 +24,12 @@ export default async function LinksPage() {
   const categories = mergeOrderedCategories(settingsObj.menu_categories, availableItems);
 
   return <LinksPageClient socialLinks={socialLinks} menuItems={availableItems} categories={categories} />;
+}
+
+export default function LinksPage() {
+  return (
+    <Suspense fallback={<LinksSkeleton />}>
+      <LinksContent />
+    </Suspense>
+  );
 }

@@ -21,6 +21,7 @@ export default function LayoutShell({
 }) {
   const pathname = usePathname();
   const isAdmin = pathname.startsWith('/admin');
+  const isLinkHub = pathname === '/link' || pathname.startsWith('/link/');
   const [checkoutReq, setCheckoutReq] = useState<CheckoutRequest | undefined>(undefined);
 
   useEffect(() => {
@@ -36,8 +37,8 @@ export default function LayoutShell({
 
   return (
     <>
-      <Preloader />
-      <Header showFrozenNav={showFrozenNav} frozenLabel={frozenLabel} />
+      {!isLinkHub && <Preloader />}
+      {!isLinkHub && <Header showFrozenNav={showFrozenNav} frozenLabel={frozenLabel} />}
       <main>{children}</main>
       <CartSidebar />
       {checkoutReq !== undefined && <OrderCheckoutModal initialRequest={checkoutReq} />}

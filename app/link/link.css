@@ -30,13 +30,13 @@ body:has(.lnk) .cart-sidebar-modern { z-index: 100022; }
   --card: rgba(255, 255, 255, 0.055);
   --card-hover: rgba(255, 255, 255, 0.1);
   --stroke: rgba(255, 255, 255, 0.1);
-  --muted: rgba(255, 255, 255, 0.62);
+  --muted: rgba(255, 255, 255, 0.64);
 
   min-height: 100dvh;
-  background:
-    radial-gradient(1100px 620px at 50% -12%, rgba(255, 107, 53, 0.3), transparent 62%),
-    linear-gradient(168deg, #2b1717 0%, #1c1010 48%, #120a0a 100%);
-  background-attachment: fixed;
+  background-color: #120a0a;
+  background-image:
+    radial-gradient(900px 520px at 50% -10%, rgba(255, 107, 53, 0.25), transparent 62%),
+    linear-gradient(172deg, #291616 0%, #190e0e 45%, #120a0a 100%);
   color: #fff;
   font-family: var(--font-inter), var(--font-poppins), 'Inter', 'Poppins', system-ui, -apple-system, sans-serif;
   padding:
@@ -44,7 +44,6 @@ body:has(.lnk) .cart-sidebar-modern { z-index: 100022; }
     16px
     calc(env(safe-area-inset-bottom, 0px) + 36px);
   -webkit-tap-highlight-color: transparent;
-  transition: padding-bottom 0.3s ease;
 }
 
 .lnk.has-dock {
@@ -57,8 +56,10 @@ body:has(.lnk) .cart-sidebar-modern { z-index: 100022; }
   box-sizing: border-box;
 }
 
-.lnk button {
+.lnk button,
+.lnk a {
   font-family: inherit;
+  touch-action: manipulation;
 }
 
 .lnk-inner {
@@ -81,9 +82,9 @@ body:has(.lnk) .cart-sidebar-modern { z-index: 100022; }
   transform: translateY(135%);
   visibility: hidden;
   transition:
-    transform 0.38s cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 0.28s ease,
-    visibility 0.38s;
+    transform 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.24s ease,
+    visibility 0.32s;
 }
 
 .lnk-cartbar.is-visible {
@@ -98,11 +99,9 @@ body:has(.lnk) .cart-sidebar-modern { z-index: 100022; }
   margin: 0 auto;
   padding: 6px;
   border-radius: 999px;
-  background: rgba(24, 13, 13, 0.88);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  background: rgba(20, 11, 11, 0.94);
   border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
   display: flex;
   align-items: center;
   gap: 8px;
@@ -113,15 +112,14 @@ body:has(.lnk) .cart-sidebar-modern { z-index: 100022; }
   flex: 0 0 46px;
   width: 46px;
   height: 46px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.11);
+  background: rgba(255, 255, 255, 0.1);
   color: #fff;
-  font-size: 1rem;
   cursor: pointer;
   display: grid;
   place-items: center;
-  transition: background 0.2s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: background-color 0.18s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .lnk-cartview:active {
@@ -129,7 +127,7 @@ body:has(.lnk) .cart-sidebar-modern { z-index: 100022; }
 }
 
 .lnk-cartbar.is-bumped .lnk-cartview {
-  animation: lnkCartBump 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: lnkCartBump 0.32s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @keyframes lnkCartBump {
@@ -147,7 +145,7 @@ body:has(.lnk) .cart-sidebar-modern { z-index: 100022; }
   padding: 0 5px;
   border-radius: 999px;
   background: var(--brand);
-  border: 2px solid #180d0d;
+  border: 2px solid #140b0b;
   color: #fff;
   font-size: 0.66rem;
   font-weight: 800;
@@ -156,8 +154,8 @@ body:has(.lnk) .cart-sidebar-modern { z-index: 100022; }
 }
 
 .lnk-cartview-badge.is-empty {
-  background: rgba(255, 255, 255, 0.2);
-  color: rgba(255, 255, 255, 0.85);
+  background: rgba(255, 255, 255, 0.22);
+  color: rgba(255, 255, 255, 0.88);
 }
 
 .lnk-cartbtn {
@@ -168,18 +166,18 @@ body:has(.lnk) .cart-sidebar-modern { z-index: 100022; }
   justify-content: space-between;
   gap: 10px;
   min-height: 46px;
-  padding: 6px 16px;
+  padding: 6px 14px;
   border: none;
   border-radius: 999px;
   background: linear-gradient(135deg, var(--brand), var(--brand-dark));
   color: #fff;
   cursor: pointer;
-  box-shadow: 0 8px 22px rgba(255, 107, 53, 0.34);
-  transition: transform 0.18s ease, background 0.25s ease, box-shadow 0.25s ease;
+  box-shadow: 0 8px 20px rgba(255, 107, 53, 0.3);
+  transition: transform 0.16s ease, opacity 0.2s ease;
 }
 
 .lnk-cartbtn.is-empty {
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.11);
   box-shadow: none;
 }
 
@@ -221,7 +219,7 @@ body:has(.lnk) .cart-sidebar-modern { z-index: 100022; }
   white-space: nowrap;
   padding: 6px 12px;
   border-radius: 999px;
-  background: rgba(0, 0, 0, 0.22);
+  background: rgba(0, 0, 0, 0.24);
 }
 
 /* ---------- Brand ---------- */
@@ -238,7 +236,7 @@ body:has(.lnk) .cart-sidebar-modern { z-index: 100022; }
   border-radius: 50%;
   background: linear-gradient(135deg, var(--brand), #ffa37b);
   padding: 3px;
-  box-shadow: 0 14px 34px rgba(255, 107, 53, 0.34);
+  box-shadow: 0 12px 28px rgba(255, 107, 53, 0.3);
 }
 
 .lnk-avatar img {
@@ -286,8 +284,8 @@ body:has(.lnk) .cart-sidebar-modern { z-index: 100022; }
   width: calc(50% - 7px);
   border-radius: 999px;
   background: linear-gradient(135deg, var(--brand), var(--brand-dark));
-  box-shadow: 0 6px 18px rgba(255, 107, 53, 0.35);
-  transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+  box-shadow: 0 6px 16px rgba(255, 107, 53, 0.32);
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
   pointer-events: none;
 }
 
@@ -306,11 +304,11 @@ body:has(.lnk) .cart-sidebar-modern { z-index: 100022; }
   border: none;
   border-radius: 999px;
   background: transparent;
-  color: rgba(255, 255, 255, 0.62);
+  color: rgba(255, 255, 255, 0.66);
   font-size: 0.87rem;
   font-weight: 700;
   cursor: pointer;
-  transition: color 0.25s ease;
+  transition: color 0.2s ease;
 }
 
 .lnk-tab[aria-selected='true'] {
@@ -319,17 +317,22 @@ body:has(.lnk) .cart-sidebar-modern { z-index: 100022; }
 
 /* ---------- Animated Tab Panel ---------- */
 .lnk-panel {
-  animation: lnkPanelIn 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: lnkPanelIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.lnk-panel.is-pending {
+  opacity: 0.84;
+  transition: opacity 0.15s ease;
 }
 
 @keyframes lnkPanelIn {
   from {
     opacity: 0;
-    transform: translateY(10px) scale(0.99);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translateY(0);
   }
 }
 
@@ -356,17 +359,16 @@ body:has(.lnk) .cart-sidebar-modern { z-index: 100022; }
   border-radius: 999px;
   border: 1px solid var(--stroke);
   background: var(--card);
-  color: rgba(255, 255, 255, 0.72);
+  color: rgba(255, 255, 255, 0.74);
   font-size: 0.81rem;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
   transition:
-    background 0.25s ease,
-    color 0.25s ease,
-    border-color 0.25s ease,
-    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 0.25s ease;
+    background-color 0.2s ease,
+    color 0.2s ease,
+    border-color 0.2s ease,
+    transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .lnk-cat:active {
@@ -377,8 +379,7 @@ body:has(.lnk) .cart-sidebar-modern { z-index: 100022; }
   background: var(--brand);
   border-color: transparent;
   color: #fff;
-  transform: translateY(-1px);
-  box-shadow: 0 6px 18px rgba(255, 107, 53, 0.38);
+  box-shadow: 0 4px 14px rgba(255, 107, 53, 0.34);
 }
 
 /* ---------- 2-Column Online-Shop Menu Grid ---------- */
@@ -408,33 +409,20 @@ body:has(.lnk) .cart-sidebar-modern { z-index: 100022; }
   border: 1px solid var(--stroke);
   border-radius: 18px;
   overflow: hidden;
-  animation: lnkCardIn 0.36s cubic-bezier(0.22, 1, 0.36, 1) backwards;
-  animation-delay: calc(min(var(--i, 0), 7) * 42ms);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 268px;
+  animation: lnkCardIn 0.26s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation-delay: calc(min(var(--i, 0), 5) * 26ms);
   transition:
-    background 0.25s ease,
-    border-color 0.25s ease,
-    transform 0.25s cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-/* Cards below initial fold start hidden via JS observer only after mount,
-   so SSR/initial cards never get stuck invisible. */
-.lnk-item[data-scroll-reveal='pending'] {
-  animation: none;
-  opacity: 0;
-  transform: translateY(20px) scale(0.97);
-}
-
-.lnk-item[data-scroll-reveal='visible'] {
-  animation: none;
-  opacity: 1;
-  transform: translateY(0) scale(1);
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @keyframes lnkCardIn {
   from {
     opacity: 0;
-    transform: translateY(14px) scale(0.96);
+    transform: translateY(10px) scale(0.98);
   }
   to {
     opacity: 1;
@@ -461,14 +449,38 @@ body:has(.lnk) .cart-sidebar-modern { z-index: 100022; }
   text-decoration: none;
 }
 
+.lnk-item-media::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(
+    110deg,
+    rgba(255, 255, 255, 0.04) 25%,
+    rgba(255, 255, 255, 0.13) 50%,
+    rgba(255, 255, 255, 0.04) 75%
+  );
+  background-size: 200% 100%;
+  animation: lnkShimmer 1.25s linear infinite;
+}
+
+.lnk-item-media[data-loaded='1']::before {
+  display: none;
+}
+
 .lnk-item-media img {
   object-fit: cover;
-  transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+  opacity: 0;
+  transition: opacity 0.24s ease, transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.lnk-item-media[data-loaded='1'] img {
+  opacity: 1;
 }
 
 @media (hover: hover) {
   .lnk-item:hover .lnk-item-media img {
-    transform: scale(1.06);
+    transform: scale(1.05);
   }
 }
 
@@ -482,9 +494,8 @@ body:has(.lnk) .cart-sidebar-modern { z-index: 100022; }
   gap: 4px;
   padding: 4px 8px;
   border-radius: 999px;
-  background: rgba(24, 13, 13, 0.8);
-  backdrop-filter: blur(8px);
-  border: 1px solid rgba(251, 191, 36, 0.32);
+  background: rgba(20, 11, 11, 0.9);
+  border: 1px solid rgba(251, 191, 36, 0.35);
   color: #fbbf24;
   font-size: 0.65rem;
   font-weight: 700;
@@ -553,7 +564,7 @@ body:has(.lnk) .cart-sidebar-modern { z-index: 100022; }
   font-size: 0.77rem;
   font-weight: 700;
   cursor: pointer;
-  transition: background 0.2s ease, transform 0.15s ease;
+  transition: background-color 0.18s ease, transform 0.14s ease;
 }
 
 .lnk-add:active {
@@ -571,6 +582,121 @@ body:has(.lnk) .cart-sidebar-modern { z-index: 100022; }
   font-size: 0.86rem;
 }
 
+/* ---------- Skeleton Shimmer System ---------- */
+.lnk-skel {
+  border-radius: 10px;
+  background: linear-gradient(
+    110deg,
+    rgba(255, 255, 255, 0.05) 25%,
+    rgba(255, 255, 255, 0.13) 50%,
+    rgba(255, 255, 255, 0.05) 75%
+  );
+  background-size: 200% 100%;
+  animation: lnkShimmer 1.25s linear infinite;
+}
+
+@keyframes lnkShimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+.lnk-skel-avatar {
+  width: 78px;
+  height: 78px;
+  margin: 0 auto 12px;
+  border-radius: 50%;
+}
+
+.lnk-skel-title {
+  width: 164px;
+  height: 22px;
+  margin: 0 auto 8px;
+  border-radius: 999px;
+}
+
+.lnk-skel-bio {
+  width: 82%;
+  max-width: 320px;
+  height: 12px;
+  margin: 0 auto 6px;
+  border-radius: 999px;
+}
+
+.lnk-skel-bio.is-short {
+  width: 58%;
+  max-width: 220px;
+  margin-bottom: 0;
+}
+
+.lnk-skel-tabs {
+  height: 48px;
+  margin-bottom: 16px;
+  border-radius: 999px;
+}
+
+.lnk-skel-cat {
+  flex: 0 0 auto;
+  height: 35px;
+  border-radius: 999px;
+}
+
+.lnk-skel-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  border-radius: 18px;
+  background: var(--card);
+  border: 1px solid var(--stroke);
+}
+
+.lnk-skel-thumb {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 13px;
+}
+
+.lnk-skel-line {
+  height: 14px;
+  width: 86%;
+  border-radius: 999px;
+}
+
+.lnk-skel-line.is-sm {
+  height: 11px;
+  width: 62%;
+}
+
+.lnk-skel-price {
+  height: 16px;
+  width: 46%;
+  margin-top: 4px;
+  border-radius: 999px;
+}
+
+.lnk-skel-btn {
+  height: 36px;
+  width: 100%;
+  border-radius: 12px;
+}
+
+.lnk-skel-dock-bag {
+  flex: 0 0 46px;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+}
+
+.lnk-skel-dock-btn {
+  flex: 1 1 auto;
+  height: 46px;
+  border-radius: 999px;
+}
+
+.lnk-sentinel {
+  margin-top: 12px;
+}
+
 /* ---------- Social links ---------- */
 .lnk-link {
   display: flex;
@@ -585,7 +711,7 @@ body:has(.lnk) .cart-sidebar-modern { z-index: 100022; }
   color: #fff;
   font-size: 0.91rem;
   font-weight: 600;
-  transition: background 0.25s ease, border-color 0.25s ease, transform 0.22s ease;
+  transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.18s ease;
 }
 
 @media (hover: hover) {
@@ -604,10 +730,9 @@ body:has(.lnk) .cart-sidebar-modern { z-index: 100022; }
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 1.05rem;
   background: rgba(255, 255, 255, 0.09);
   color: var(--hover-color, #fff);
-  transition: background 0.25s ease, color 0.25s ease;
+  transition: background-color 0.2s ease, color 0.2s ease;
 }
 
 .lnk-link:hover .lnk-link-icon {
@@ -625,8 +750,9 @@ body:has(.lnk) .cart-sidebar-modern { z-index: 100022; }
 
 .lnk-link-arrow {
   flex: 0 0 auto;
-  color: rgba(255, 255, 255, 0.3);
-  font-size: 0.75rem;
+  display: grid;
+  place-items: center;
+  color: rgba(255, 255, 255, 0.36);
 }
 
 .lnk-foot {
@@ -715,6 +841,8 @@ body:has(.lnk) .cart-sidebar-modern { z-index: 100022; }
   .lnk-item,
   .lnk-panel,
   .lnk-item-media img,
+  .lnk-item-media::before,
+  .lnk-skel,
   .lnk-link {
     animation: none !important;
     transition: none !important;

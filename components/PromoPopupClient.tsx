@@ -1,16 +1,18 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { usePathname } from 'next/navigation';
 
 export default function PromoPopupClient({ imageUrl }: { imageUrl: string }) {
+  const pathname = usePathname();
+  const isSuppressed = pathname.startsWith('/admin') || pathname.startsWith('/link');
   const [isOpen, setIsOpen] = useState(false);
 
   useEffect(() => {
-    // Check if user has already seen the popup in this session
+    if (isSuppressed) return;
     const hasSeenPopup = sessionStorage.getItem('promoPopupSeen');
     
     if (!hasSeenPopup) {
-      // Delay showing the popup for better UX
       const timer = setTimeout(() => {
         setIsOpen(true);
         sessionStorage.setItem('promoPopupSeen', 'true');
@@ -18,9 +20,9 @@ export default function PromoPopupClient({ imageUrl }: { imageUrl: string }) {
       
       return () => clearTimeout(timer);
     }
-  }, []);
+  }, [isSuppressed]);
 
-  if (!isOpen) return null;
+  if (isSuppressed || !isOpen) return null;
 
   return (
     <div className="promo-overlay">
@@ -44,7 +46,7 @@ export default function PromoPopupClient({ imageUrl }: { imageUrl: string }) {
         .promo-content {
           position: relative;
           background: transparent;
-          max-width: 500px;
+          max-width: 400px;
           width: 100%;
           animation: popUp 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
         }
