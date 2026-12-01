@@ -1,6 +1,7 @@
 import { Suspense } from 'react';
 import { getPublicMenuItems, getPublicSiteSettings, mergeOrderedCategories } from '@/lib/data/public';
-import LinksPageClient, { type SocialLink } from './LinksPageClient';
+import type { SocialLink } from '@/lib/site-settings';
+import LinksPageClient from './LinksPageClient';
 import LinksSkeleton from './LinksSkeleton';
 
 async function LinksContent() {

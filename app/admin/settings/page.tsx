@@ -1,7 +1,8 @@
 import { createClient } from '@/utils/supabase/server';
 import { revalidatePath, updateTag } from 'next/cache';
 import { adminStyles } from '../styles';
-import SettingsClient, { type SocialLinkItem } from './SettingsClient';
+import type { SocialLink } from '@/lib/site-settings';
+import SettingsClient from './SettingsClient';
 
 export default async function SettingsPage() {
   const supabase = await createClient();
@@ -12,7 +13,7 @@ export default async function SettingsPage() {
     return acc;
   }, {});
 
-  const defaultSocialLinks: SocialLinkItem[] = [
+  const defaultSocialLinks: SocialLink[] = [
     { name: 'WhatsApp Admin', icon: 'fa-whatsapp', url: 'https://wa.me/6282123149872', color: '#25D366' },
     { name: 'GoFood', icon: 'fa-motorcycle', url: 'https://gofood.co.id/', color: '#EE2737' },
     { name: 'GrabFood', icon: 'fa-motorcycle', url: 'https://food.grab.com/', color: '#00B14F' },
@@ -21,7 +22,7 @@ export default async function SettingsPage() {
     { name: 'Lokasi Outlet', icon: 'fa-map-marker-alt', url: '/outlet', color: '#3578E5' },
   ];
 
-  const socialLinks = (settingsObj.social_links as SocialLinkItem[] | undefined) || defaultSocialLinks;
+  const socialLinks = (settingsObj.social_links as SocialLink[] | undefined) || defaultSocialLinks;
   const contactInfo = (settingsObj.contact_info as { address: string; phone: string; email: string } | undefined) || {
     address: 'Jl. Raya Abdul Gani No.2 Blok B, Depok',
     phone: '+62 852-1396-3005',
@@ -32,7 +33,7 @@ export default async function SettingsPage() {
   async function saveSettings(payload: {
     promoImage: string;
     contactInfo: { address: string; phone: string; email: string };
-    socialLinks: SocialLinkItem[];
+    socialLinks: SocialLink[];
   }) {
     'use server';
     const supabaseServer = await createClient();

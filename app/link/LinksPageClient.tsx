@@ -12,6 +12,7 @@ import {
 } from '@/lib/cart';
 import { MenuItem, displayName, formatRupiah, isRemoteUrl, safeImageSrc } from '@/lib/order';
 import { showNotification } from '@/lib/notify';
+import type { SocialLink } from '@/lib/site-settings';
 import { useCart } from '@/components/useCart';
 import {
   ArrowRightIcon,
@@ -28,13 +29,6 @@ import './link.css';
 
 const FALLBACK_IMAGE = '/img/DimsumMentai.jpeg';
 const MENU_BATCH_SIZE = 8;
-
-export interface SocialLink {
-  name: string;
-  icon: string;
-  url: string;
-  color: string;
-}
 
 interface LinksPageClientProps {
   socialLinks: SocialLink[];
@@ -64,6 +58,7 @@ export default function LinksPageClient({
   const [category, setCategory] = useState('Semua');
   const [visibleCount, setVisibleCount] = useState(MENU_BATCH_SIZE);
   const [addedId, setAddedId] = useState<string | null>(null);
+  const [expandedLink, setExpandedLink] = useState<number | null>(null);
   const [isPending, startTransition] = useTransition();
   const cart = useCart();
 
@@ -332,25 +327,79 @@ export default function LinksPageClient({
             </>
           ) : (
             <ul className="lnk-links">
-              {socialLinks.map((link) => {
+              {socialLinks.map((link, index) => {
                 const isExternal = /^https?:\/\//i.test(link.url);
+                const destinations = link.destinations?.filter((destination) => destination.name && destination.url) ?? [];
+                const isExpanded = expandedLink === index;
                 return (
-                  <li key={link.name}>
-                    <a
-                      className="lnk-link"
-                      href={link.url}
-                      style={{ '--hover-color': link.color } as React.CSSProperties}
-                      target={isExternal ? '_blank' : undefined}
-                      rel={isExternal ? 'noopener noreferrer' : undefined}
-                    >
-                      <span className="lnk-link-icon">
-                        <SocialPlatformIcon icon={link.icon} />
-                      </span>
-                      <span className="lnk-link-name">{link.name}</span>
-                      <span className="lnk-link-arrow">
-                        <ChevronRightIcon />
-                      </span>
-                    </a>
+                  <li
+                    key={`${link.name}-${index}`}
+                    className={`lnk-link-item ${isExpanded ? 'is-expanded' : ''}`}
+                    style={{ '--hover-color': link.color } as React.CSSProperties}
+                  >
+                    {destinations.length > 0 ? (
+                      <button
+                        type="button"
+                        className="lnk-link"
+                        aria-expanded={isExpanded}
+                        aria-controls={`lnk-link-options-${index}`}
+                        onClick={() => setExpandedLink(isExpanded ? null : index)}
+                      >
+                        <span className="lnk-link-icon">
+                          <SocialPlatformIcon icon={link.icon} />
+                        </span>
+                        <span className="lnk-link-copy">
+                          <span className="lnk-link-name">{link.name}</span>
+                          <span className="lnk-link-hint">{destinations.length} pilihan tujuan</span>
+                        </span>
+                        <span className="lnk-link-arrow">
+                          <ChevronRightIcon />
+                        </span>
+                      </button>
+                    ) : (
+                      <a
+                        className="lnk-link"
+                        href={link.url}
+                        target={isExternal ? '_blank' : undefined}
+                        rel={isExternal ? 'noopener noreferrer' : undefined}
+                      >
+                        <span className="lnk-link-icon">
+                          <SocialPlatformIcon icon={link.icon} />
+                        </span>
+                        <span className="lnk-link-name">{link.name}</span>
+                        <span className="lnk-link-arrow">
+                          <ChevronRightIcon />
+                        </span>
+                      </a>
+                    )}
+                    {destinations.length > 0 && (
+                      <div
+                        id={`lnk-link-options-${index}`}
+                        className="lnk-link-options"
+                        aria-hidden={!isExpanded}
+                      >
+                        <div className="lnk-link-options-inner">
+                          {destinations.map((destination, destinationIndex) => {
+                            const destinationIsExternal = /^https?:\/\//i.test(destination.url);
+                            return (
+                              <a
+                                key={`${destination.name}-${destinationIndex}`}
+                                className="lnk-link-destination"
+                                href={destination.url}
+                                target={destinationIsExternal ? '_blank' : undefined}
+                                rel={destinationIsExternal ? 'noopener noreferrer' : undefined}
+                                tabIndex={isExpanded ? 0 : -1}
+                                style={{ '--i': destinationIndex } as React.CSSProperties}
+                              >
+                                <span className="lnk-link-destination-dot" />
+                                <span>{destination.name}</span>
+                                <ArrowRightIcon />
+                              </a>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
                   </li>
                 );
               })}
