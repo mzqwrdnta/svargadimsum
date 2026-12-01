@@ -202,9 +202,9 @@ export function validateCheckout(
   }
 
   if (!form.bookingDate) {
-    errors.bookingDate = 'Tanggal wajib diisi';
+    errors.bookingDate = 'Tanggal pengambilan wajib diisi';
   } else if (isDateInPast(form.bookingDate, now)) {
-    errors.bookingDate = 'Tanggal tidak boleh di masa lalu';
+    errors.bookingDate = 'Tanggal pengambilan tidak boleh di masa lalu';
   }
 
   if (!form.bookingTime) {
@@ -215,7 +215,7 @@ export function validateCheckout(
     const [h, m] = form.bookingTime.split(':').map(Number);
     const nowMinutes = now.getHours() * 60 + now.getMinutes();
     if (h * 60 + m < nowMinutes) {
-      errors.bookingTime = 'Jam booking untuk hari ini tidak boleh di masa lalu';
+      errors.bookingTime = 'Jam pengambilan untuk hari ini tidak boleh di masa lalu';
     }
   }
 
@@ -257,35 +257,24 @@ export function buildWhatsAppMessage(
     )
     .join('\n');
 
-  const deliveryNote =
-    form.deliveryMethod === 'Ambil Sendiri'
-      ? ''
-      : '\n⚠️ Ongkos kirim ditanggung & dipesan sendiri oleh pembeli';
-
   const parts = [
-    'Halo Svarga, saya mau order:',
-    '',
-    '📋 *Pesanan*:',
+    'Hallo admin *SVARGA DIMSUM*',
+    '______________________________________',
+    `Nama : ${form.customerName.trim() || '-'}`,
+    'Pesanan :',
     menuLines,
-    `💰 *Total*: ${formatRupiah(order.subtotal)} (${order.totalQty} item)`,
-    '',
-    `📅 *Waktu Booking*: ${formatDateID(form.bookingDate)} @ ${form.bookingTime}`,
-    `🏢 *Outlet*: ${outlet?.name || '-'}`,
-    `📍 *Alamat Toko*: ${outlet?.address || '-'}`,
-    `📦 *Metode*: ${form.deliveryMethod}${deliveryNote}`,
+    `Total: ${formatRupiah(order.subtotal)} (${order.totalQty} item)`,
+    `Catatan: ${form.orderNotes.trim() || '-'}`,
+    `No telp : ${form.customerPhone.trim() || '-'}`,
+    `Jenis Pembayaran : ${form.paymentMethod.toUpperCase()} (Wajib Kirim Bukti Transfer)`,
+    `Waktu pengambilan : ${formatDateID(form.bookingDate)} @ ${form.bookingTime}`,
+    `Outlet : ${outlet?.name || '-'}`,
+    `metode : ${form.deliveryMethod || '-'}`,
+    `Alamat Toko : ${outlet?.address || '-'}`,
+    '______________________________________',
+    'Terima kasih sudah order di Svarga Dimsum🥟',
+    'Semoga Suka dengan Produk kami, Mohon bantuan Story di instagram/Whatapps, Karna support dari kalian adalah semangat kami🙌🏻',
   ];
-
-  if (form.orderNotes.trim()) {
-    parts.push(`📝 *Notes*: ${form.orderNotes.trim()}`);
-  }
-
-  parts.push(
-    '💳 *Bayar*: QRIS (Wajib Kirim Bukti Transfer)',
-    '',
-    '*Pemesan*:',
-    `👤 ${form.customerName.trim()}`,
-    `📱 ${form.customerPhone.trim()}`,
-  );
 
   return parts.join('\n');
 }

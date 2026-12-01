@@ -12,6 +12,7 @@ import {
   subscribeToCheckoutRequest,
 } from '@/lib/cart';
 import { lockBodyScroll } from '@/lib/scroll-lock';
+import { createOrderInvoiceImage } from '@/lib/order-invoice';
 import { useCart } from './useCart';
 import {
   CheckoutErrors,
@@ -22,6 +23,7 @@ import {
   buildWhatsAppMessage,
   buildWhatsAppUrl,
   defaultBookingSchedule,
+  formatDateID,
   formatRupiah,
   normalizePhone,
   resolveOrderItems,
@@ -75,6 +77,11 @@ export default function OrderCheckoutModal({
   const [copyStatus, setCopyStatus] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [waFallbackUrl, setWaFallbackUrl] = useState<string | null>(null);
+  const [invoiceResult, setInvoiceResult] = useState<{
+    key: string;
+    file?: File;
+    error?: string;
+  } | null>(null);
 
   const nameRef = useRef<HTMLInputElement>(null);
   const initialHandledRef = useRef(false);
@@ -96,6 +103,31 @@ export default function OrderCheckoutModal({
     if (order.lines.length === 0 || !selectedOutlet) return '';
     return buildWhatsAppMessage(order, form, selectedOutlet);
   }, [order, form, selectedOutlet]);
+
+  const invoiceFile = invoiceResult?.key === message ? invoiceResult.file ?? null : null;
+  const invoiceImageError = invoiceResult?.key === message ? invoiceResult.error ?? '' : '';
+
+  useEffect(() => {
+    if (loadState !== 'ready' || !message || !selectedOutlet) return;
+
+    let cancelled = false;
+    void createOrderInvoiceImage(order, form, selectedOutlet)
+      .then((file) => {
+        if (!cancelled) setInvoiceResult({ key: message, file });
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          setInvoiceResult({
+            key: message,
+            error: error instanceof Error ? error.message : 'Gambar invoice gagal dibuat.',
+          });
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [form, loadState, message, order, selectedOutlet]);
 
   const loadReferenceData = useCallback(async () => {
     setLoadState('loading');
@@ -140,6 +172,7 @@ export default function OrderCheckoutModal({
       setNotice('');
       setCopyStatus('');
       setWaFallbackUrl(null);
+      setInvoiceResult(null);
       setDirectItem(detail?.item ?? null);
       setDirectQty(Math.min(MAX_QTY_PER_ITEM, Math.max(1, detail?.quantity ?? 1)));
       setIsOpen(true);
@@ -204,7 +237,7 @@ export default function OrderCheckoutModal({
     }
   }
 
-  function submitOrder() {
+  async function submitOrder() {
     if (isSubmitting) return;
 
     if (outlets.length === 0) {
@@ -225,6 +258,10 @@ export default function OrderCheckoutModal({
       setErrors({ items: 'Pesanan kosong. Silakan pilih menu terlebih dahulu.' });
       return;
     }
+    if (!invoiceFile) {
+      setNotice(invoiceImageError || 'Gambar invoice masih disiapkan. Silakan coba beberapa saat lagi.');
+      return;
+    }
 
     setErrors({});
     setIsSubmitting(true);
@@ -232,19 +269,48 @@ export default function OrderCheckoutModal({
 
     const targetPhone = resolveOutletPhone(selectedOutlet);
     const url = buildWhatsAppUrl(targetPhone, message);
-    const waWindow = window.open(url, '_blank', 'noopener,noreferrer');
+    const canShareImage =
+      typeof navigator.share === 'function' &&
+      typeof navigator.canShare === 'function' &&
+      navigator.canShare({ files: [invoiceFile] });
 
-    if (!waWindow) {
-      setWaFallbackUrl(url);
-      setIsSubmitting(false);
-      setNotice(
-        'Popup WhatsApp diblokir browser. Klik tombol "Buka WhatsApp Manual" di bawah untuk melanjutkan.',
-      );
+    if (canShareImage) {
+      try {
+        await navigator.share({
+          files: [invoiceFile],
+          title: 'Invoice Pesanan Svarga Dimsum',
+          text: message,
+        });
+        if (!directItem) clearCart();
+        closeModal();
+      } catch (error) {
+        if (error instanceof DOMException && error.name === 'AbortError') {
+          setNotice('Berbagi invoice dibatalkan. Pesanan tetap tersimpan di keranjang.');
+        } else {
+          setNotice(
+            error instanceof Error
+              ? `Invoice gagal dibagikan: ${error.message}`
+              : 'Invoice gagal dibagikan. Pesanan tetap tersimpan di keranjang.',
+          );
+        }
+      } finally {
+        setIsSubmitting(false);
+      }
       return;
     }
 
-    if (!directItem) clearCart();
-    closeModal();
+    const downloadUrl = URL.createObjectURL(invoiceFile);
+    const downloadLink = document.createElement('a');
+    downloadLink.href = downloadUrl;
+    downloadLink.download = invoiceFile.name;
+    downloadLink.click();
+    window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 60_000);
+
+    window.open(url, '_blank', 'noopener,noreferrer');
+    setWaFallbackUrl(url);
+    setNotice(
+      'Gambar invoice sudah diunduh. Lampirkan file invoice-svarga-dimsum.png di WhatsApp sebelum mengirim. Jika WhatsApp belum terbuka, gunakan tombol Buka WhatsApp Manual.',
+    );
     setIsSubmitting(false);
   }
 
@@ -365,11 +431,46 @@ export default function OrderCheckoutModal({
           }
           .oc-outlet-card strong { display: block; color: #2B1717; font-size: 0.86rem; margin-bottom: 2px; }
           .oc-preview {
-            background: #FFF5F0; border: 1px dashed #FF6B35; border-radius: 12px;
-            padding: 12px; font-size: 0.78rem; color: #6b3a26;
-            white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere;
-            max-height: 160px; overflow-y: auto; margin: 6px 0 0;
-            font-family: inherit; line-height: 1.55;
+            margin-top: 8px; overflow: hidden; border: 1px solid #f0dfd5;
+            border-radius: 16px; background: #fff; color: #38231c;
+            box-shadow: 0 8px 24px rgba(80, 38, 20, 0.08);
+          }
+          .oc-invoice-head {
+            padding: 16px; background: linear-gradient(135deg, #fff4ed, #fffaf6);
+            border-bottom: 1px dashed #e6c8b7;
+          }
+          .oc-invoice-brand {
+            margin: 0; color: #2B1717; font-size: 0.92rem; font-weight: 800;
+          }
+          .oc-invoice-kicker {
+            margin: 4px 0 0; color: #9a6a55; font-size: 0.72rem;
+            letter-spacing: 0.08em; text-transform: uppercase;
+          }
+          .oc-invoice-body { padding: 14px 16px; }
+          .oc-invoice-items { margin: 0 0 12px; padding: 0 0 10px; list-style: none; border-bottom: 1px dashed #eadfd9; }
+          .oc-invoice-item {
+            display: flex; justify-content: space-between; gap: 12px;
+            padding: 5px 0; font-size: 0.78rem; line-height: 1.4;
+          }
+          .oc-invoice-item-name { min-width: 0; color: #5b453d; }
+          .oc-invoice-item-price { flex: 0 0 auto; color: #38231c; font-weight: 700; }
+          .oc-invoice-total {
+            display: flex; justify-content: space-between; gap: 12px;
+            margin: 0 0 12px; padding-bottom: 12px; border-bottom: 1px solid #f1e8e3;
+            color: #2B1717; font-size: 0.82rem; font-weight: 800;
+          }
+          .oc-invoice-total strong { color: #e85a25; white-space: nowrap; }
+          .oc-invoice-fields { display: grid; gap: 9px; margin: 0; }
+          .oc-invoice-field {
+            display: grid; grid-template-columns: minmax(110px, 0.8fr) minmax(0, 1.2fr);
+            gap: 10px; font-size: 0.76rem; line-height: 1.45;
+          }
+          .oc-invoice-field dt { color: #947669; }
+          .oc-invoice-field dd { margin: 0; color: #38231c; font-weight: 600; overflow-wrap: anywhere; }
+          .oc-invoice-footer {
+            margin: 0; padding: 12px 16px; background: #fffaf6;
+            border-top: 1px dashed #e6c8b7; color: #765244;
+            font-size: 0.72rem; line-height: 1.55; text-align: center;
           }
           .oc-preview-label {
             display: flex; align-items: center; justify-content: space-between; gap: 8px;
@@ -634,7 +735,7 @@ export default function OrderCheckoutModal({
 
                   <div className="oc-group oc-row">
                     <div>
-                      <label className="oc-label" htmlFor="oc-date">Tanggal Booking</label>
+                      <label className="oc-label" htmlFor="oc-date">Tanggal Pengambilan</label>
                       <input
                         id="oc-date"
                         type="date"
@@ -646,7 +747,7 @@ export default function OrderCheckoutModal({
                       {errors.bookingDate && <div className="oc-error">{errors.bookingDate}</div>}
                     </div>
                     <div>
-                      <label className="oc-label" htmlFor="oc-time">Jam Booking</label>
+                      <label className="oc-label" htmlFor="oc-time">Jam Pengambilan</label>
                       <input
                         id="oc-time"
                         type="time"
@@ -677,22 +778,62 @@ export default function OrderCheckoutModal({
                   {message && (
                     <>
                       <div className="oc-preview-label">
-                        <span className="oc-label" id="oc-preview">Pesan yang dikirim ke Admin Outlet</span>
+                        <span className="oc-label" id="oc-preview">Pratinjau invoice untuk Admin Outlet</span>
                       </div>
-                      <pre className="oc-preview" aria-labelledby="oc-preview">{message}</pre>
+                      <article className="oc-preview" aria-labelledby="oc-preview">
+                        <header className="oc-invoice-head">
+                          <p className="oc-invoice-brand">Hallo admin <strong>SVARGA DIMSUM</strong></p>
+                          <p className="oc-invoice-kicker">Ringkasan pemesanan</p>
+                        </header>
+                        <div className="oc-invoice-body">
+                          <ul className="oc-invoice-items" aria-label="Daftar pesanan">
+                            {order.lines.map((line) => (
+                              <li key={line.menuItemId} className="oc-invoice-item">
+                                <span className="oc-invoice-item-name">
+                                  {line.name} × {line.quantity} @ {formatRupiah(line.unitPrice)}
+                                </span>
+                                <span className="oc-invoice-item-price">{formatRupiah(line.lineTotal)}</span>
+                              </li>
+                            ))}
+                          </ul>
+                          <div className="oc-invoice-total">
+                            <span>Total ({order.totalQty} item)</span>
+                            <strong>{formatRupiah(order.subtotal)}</strong>
+                          </div>
+                          <dl className="oc-invoice-fields">
+                            <div className="oc-invoice-field"><dt>Nama</dt><dd>{form.customerName.trim() || '-'}</dd></div>
+                            <div className="oc-invoice-field"><dt>Catatan</dt><dd>{form.orderNotes.trim() || '-'}</dd></div>
+                            <div className="oc-invoice-field"><dt>No telp</dt><dd>{form.customerPhone.trim() || '-'}</dd></div>
+                            <div className="oc-invoice-field"><dt>Jenis Pembayaran</dt><dd>{form.paymentMethod.toUpperCase()} (Wajib Kirim Bukti Transfer)</dd></div>
+                            <div className="oc-invoice-field">
+                              <dt>Waktu pengambilan</dt>
+                              <dd>{form.bookingDate ? `${formatDateID(form.bookingDate)} @ ${form.bookingTime}` : '-'}</dd>
+                            </div>
+                            <div className="oc-invoice-field"><dt>Outlet</dt><dd>{selectedOutlet?.name || '-'}</dd></div>
+                            <div className="oc-invoice-field"><dt>metode</dt><dd>{form.deliveryMethod || '-'}</dd></div>
+                            <div className="oc-invoice-field"><dt>Alamat Toko</dt><dd>{selectedOutlet?.address || '-'}</dd></div>
+                          </dl>
+                        </div>
+                        <footer className="oc-invoice-footer">
+                          Terima kasih sudah order di Svarga Dimsum🥟<br />
+                          Semoga Suka dengan Produk kami, Mohon bantuan Story di instagram/Whatapps, Karna support dari kalian adalah semangat kami🙌🏻
+                        </footer>
+                      </article>
+                      <p className="oc-hint">Invoice dibagikan sebagai gambar PNG. Pilih WhatsApp dari menu berbagi, lalu kirim invoice ke outlet.</p>
+                      {invoiceImageError && <div className="oc-error" role="alert">{invoiceImageError}</div>}
                     </>
                   )}
 
                   <button
                     type="button"
                     className="oc-submit"
-                    onClick={submitOrder}
-                    disabled={isSubmitting || outlets.length === 0}
+                    onClick={() => void submitOrder()}
+                    disabled={isSubmitting || outlets.length === 0 || !invoiceFile}
                   >
                     {isSubmitting ? (
-                      'Membuka WhatsApp...'
+                      'Menyiapkan invoice...'
                     ) : (
-                      <>Kirim Pesanan ke WhatsApp <i className="fas fa-paper-plane" aria-hidden="true"></i></>
+                      <>Bagikan Invoice Gambar <i className="fas fa-share-alt" aria-hidden="true"></i></>
                     )}
                   </button>
 
@@ -703,9 +844,6 @@ export default function OrderCheckoutModal({
                         href={waFallbackUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        onClick={() => {
-                          if (!directItem) clearCart();
-                        }}
                       >
                         Buka WhatsApp Manual
                       </a>

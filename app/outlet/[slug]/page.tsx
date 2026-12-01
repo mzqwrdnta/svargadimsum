@@ -1,8 +1,15 @@
-import { Metadata } from 'next';
-import { notFound } from 'next/navigation';
+import type { Metadata } from 'next';
 import Link from 'next/link';
+import { notFound } from 'next/navigation';
 import { getPublicOutlets } from '@/lib/data/public';
 import { resolveOutletPhone, safeImageSrc } from '@/lib/order';
+
+export const dynamicParams = true;
+
+function findOutletBySlug(outlets: Awaited<ReturnType<typeof getPublicOutlets>>, slug: string) {
+  const normalizedSlug = slug.trim().toLowerCase();
+  return outlets.find((outlet) => outlet.slug.trim().toLowerCase() === normalizedSlug);
+}
 
 export async function generateStaticParams() {
   const outlets = await getPublicOutlets();
@@ -11,40 +18,43 @@ export async function generateStaticParams() {
   }));
 }
 
-export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
-  const resolvedParams = await params;
-  const outlets = await getPublicOutlets();
-  const outlet = outlets.find((item) => item.slug === resolvedParams.slug);
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  const outlet = findOutletBySlug(await getPublicOutlets(), slug);
 
   if (!outlet) {
     return { title: 'Outlet Tidak Ditemukan' };
   }
 
-  const keywords = [
-    `dimsum ${outlet.slug}`,
-    `dimsum dekat ${outlet.name}`,
-    `svarga dimsum ${outlet.slug}`,
-    'dimsum mentai depok',
-    'dimsum premium',
-    'outlet dimsum svarga'
-  ];
-
   return {
-    title: `${outlet.name}`,
-    description: `${outlet.description || outlet.name} Berlokasi di ${outlet.address}. Nikmati dimsum premium terbaik di kawasan ${outlet.slug}.`,
-    keywords: keywords.join(', '),
+    title: outlet.name,
+    description: `${outlet.description || outlet.name} Berlokasi di ${outlet.address || 'lokasi Svarga Dimsum'}.`,
+    keywords: [
+      `dimsum ${outlet.slug}`,
+      `dimsum dekat ${outlet.name}`,
+      `svarga dimsum ${outlet.slug}`,
+      'dimsum premium',
+      'outlet dimsum svarga',
+    ],
     openGraph: {
       title: `${outlet.name} | Svarga Dimsum`,
-      description: outlet.description || `${outlet.name} - ${outlet.address}`,
+      description: outlet.description || `${outlet.name} - ${outlet.address || 'Svarga Dimsum'}`,
       images: [safeImageSrc(outlet.image, '/img/DimsumMentai.jpeg')],
-    }
+    },
   };
 }
 
-export default async function OutletDetailPage({ params }: { params: Promise<{ slug: string }> }) {
-  const resolvedParams = await params;
-  const outlets = await getPublicOutlets();
-  const outlet = outlets.find((item) => item.slug === resolvedParams.slug);
+export default async function OutletDetailPage({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}) {
+  const { slug } = await params;
+  const outlet = findOutletBySlug(await getPublicOutlets(), slug);
 
   if (!outlet) {
     notFound();
@@ -52,257 +62,134 @@ export default async function OutletDetailPage({ params }: { params: Promise<{ s
 
   const outletImg = safeImageSrc(outlet.image, '/img/DimsumMentai.jpeg');
   const waPhone = resolveOutletPhone(outlet);
+  const address = outlet.address?.trim() || 'Alamat belum tersedia';
+  const hours = outlet.hours?.trim() || 'Hubungi outlet untuk informasi jam buka';
+  const phone = outlet.phone?.trim() || 'Tanya melalui WhatsApp';
+  const directionsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${outlet.name} ${outlet.address || ''}`)}`;
   const jsonLd = {
-    "@context": "https://schema.org",
-    "@type": "Restaurant",
-    "name": outlet.name,
-    "description": outlet.description,
-    "image": outletImg.startsWith('http') ? outletImg : `https://svargadimsum.com${outletImg}`,
-    "address": {
-      "@type": "PostalAddress",
-      "streetAddress": outlet.address,
-      "addressLocality": outlet.slug,
-      "addressRegion": "Jawa Barat",
-      "addressCountry": "ID"
+    '@context': 'https://schema.org',
+    '@type': 'Restaurant',
+    name: outlet.name,
+    description: outlet.description,
+    image: outletImg.startsWith('http') ? outletImg : `https://svargadimsum.com${outletImg}`,
+    address: {
+      '@type': 'PostalAddress',
+      streetAddress: outlet.address,
+      addressLocality: outlet.slug,
+      addressRegion: 'Jawa Barat',
+      addressCountry: 'ID',
     },
-    "telephone": outlet.phone,
-    "openingHours": "Mo-Su 10:00-21:00",
-    "url": `https://svargadimsum.com/outlet/${outlet.slug}`,
-    "menu": "https://svargadimsum.com/menu",
-    "servesCuisine": "Dimsum, Asian",
-    "priceRange": "$$"
+    telephone: outlet.phone,
+    url: `https://svargadimsum.com/outlet/${outlet.slug}`,
+    menu: 'https://svargadimsum.com/menu',
+    servesCuisine: 'Dimsum, Asian',
+    priceRange: '$$',
   };
 
   return (
-    <>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
-      />
-      <h1 className="sr-only">Detail Outlet {outlet.name}</h1>
-      <style suppressHydrationWarning>{`
-        .detail-card {
-          max-width: 1100px;
-          margin: 0 auto;
-          background: white;
-          border-radius: 24px;
-          overflow: hidden;
-          box-shadow: 0 20px 60px rgba(0,0,0,0.08);
-          display: flex;
-          flex-direction: column;
-        }
-        .detail-grid {
-          display: flex;
-          flex-wrap: wrap;
-        }
-        .image-container {
-          flex: 1 1 500px;
-          background: #fafafa;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          padding: 2rem;
-          border-right: 1px solid #f0f0f0;
-        }
-        .info-container {
-          flex: 1 1 400px;
-          padding: 3.5rem;
-          display: flex;
-          flex-direction: column;
-        }
-        .detail-btn {
-          padding: 1rem 1.5rem;
-          border-radius: 12px;
-          font-size: 1.05rem;
-          font-weight: 600;
-          cursor: pointer;
-          display: inline-flex;
-          align-items: center;
-          justify-content: center;
-          gap: 10px;
-          transition: all 0.3s ease;
-          text-decoration: none;
-          flex: 1;
-          text-align: center;
-        }
-        .btn-primary {
-          background: #FF6B35;
-          color: white;
-          border: none;
-          box-shadow: 0 4px 15px rgba(255, 107, 53, 0.2);
-        }
-        .btn-primary:hover {
-          background: #e85a25;
-          transform: translateY(-2px);
-          box-shadow: 0 8px 20px rgba(255, 107, 53, 0.3);
-        }
-        .btn-secondary {
-          background: #FFF5F0;
-          color: #FF6B35;
-          border: 1px solid rgba(255, 107, 53, 0.2);
-        }
-        .btn-secondary:hover {
-          background: #FFEBE1;
-          transform: translateY(-2px);
-        }
-        .info-item {
-          display: flex;
-          gap: 15px;
-          padding: 1.2rem;
-          background: #fff9f6;
-          border-radius: 16px;
-          margin-bottom: 1rem;
-          transition: transform 0.2s ease;
-        }
-        .info-item:hover {
-          transform: translateX(5px);
-        }
-        .info-icon {
-          width: 45px;
-          height: 45px;
-          border-radius: 50%;
-          background: white;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          color: #FF6B35;
-          flex-shrink: 0;
-          box-shadow: 0 2px 10px rgba(0,0,0,0.05);
-          font-size: 1.2rem;
-        }
-        @media (max-width: 768px) {
-          .image-container {
-            border-right: none;
-            border-bottom: 1px solid #f0f0f0;
-            padding: 1rem;
-          }
-          .info-container {
-            padding: 2rem;
-          }
-          .action-buttons {
-            flex-direction: column;
-          }
-        }
-        .back-link {
-          display: inline-flex;
-          align-items: center;
-          gap: 8px;
-          color: #666;
-          text-decoration: none;
-          font-size: 1rem;
-          font-weight: 500;
-          padding: 0.6rem 1.2rem;
-          background: white;
-          border-radius: 30px;
-          box-shadow: 0 2px 10px rgba(0,0,0,0.05);
-          transition: transform 0.2s;
-        }
-        .back-link:hover {
-          transform: translateX(-5px);
-        }
-      `}</style>
-      <section style={{ paddingTop: '8rem', paddingBottom: '6rem', paddingLeft: '5%', paddingRight: '5%', background: '#FFFDF9', minHeight: '80dvh' }}>
-        
-        <div style={{ maxWidth: '1100px', margin: '0 auto', marginBottom: '2rem' }}>
-          <Link href="/outlet" className="back-link">
-            <i className="fas fa-arrow-left"></i> Kembali ke Daftar Outlet
-          </Link>
-        </div>
+    <section className="outlet-page outlet-detail-page">
+      <div className="outlet-page-inner">
+        <Link href="/outlet" className="outlet-breadcrumb">
+          <i className="fas fa-arrow-left" aria-hidden="true" />
+          Semua outlet
+        </Link>
 
-        <div className="detail-card">
-          <div className="detail-grid">
-            <div className="image-container">
-              <img 
-                src={outletImg} 
-                alt={outlet.name} 
-                loading="lazy"
+        <article className="outlet-detail-card">
+          <div className="outlet-detail-grid">
+            <div className="outlet-detail-image-wrap">
+              <img
+                className="outlet-detail-image"
+                src={outletImg}
+                alt={`Suasana atau produk di ${outlet.name}`}
                 decoding="async"
-                style={{ width: '100%', height: 'auto', maxHeight: '500px', objectFit: 'contain', borderRadius: '16px' }} 
               />
+              <span className="outlet-detail-image-label">
+                <i className="fas fa-location-dot" aria-hidden="true" />
+                Svarga Dimsum
+              </span>
             </div>
-            
-            <div className="info-container">
-              <div style={{ display: 'inline-block', background: '#FFF5F0', color: '#FF6B35', padding: '0.4rem 1rem', borderRadius: '20px', fontSize: '0.85rem', fontWeight: 700, marginBottom: '1.2rem', alignSelf: 'flex-start', textTransform: 'uppercase', letterSpacing: '1px' }}>
-                Detail Cabang
-              </div>
-              
-              <h2 style={{ fontSize: '2.5rem', color: '#2B1717', marginBottom: '1.5rem', lineHeight: 1.2, fontWeight: 800, letterSpacing: '-0.5px' }}>{outlet.name}</h2>
-              <p style={{ color: '#555', fontSize: '1.1rem', marginBottom: '2.5rem', lineHeight: 1.7 }}>
-                {outlet.description}
+
+            <div className="outlet-detail-content">
+              <span className="outlet-detail-eyebrow">
+                <i className="fas fa-store" aria-hidden="true" />
+                Informasi outlet
+              </span>
+              <h1>{outlet.name}</h1>
+              <p className="outlet-detail-description">
+                {outlet.description || `Kunjungi ${outlet.name} dan nikmati sajian Svarga Dimsum favoritmu.`}
               </p>
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginBottom: '3rem' }}>
-                <div className="info-item">
-                  <div className="info-icon">
-                    <i className="fas fa-map-marker-alt"></i>
-                  </div>
+              <div className="outlet-detail-info">
+                <div className="outlet-detail-info-item">
+                  <span className="outlet-detail-info-icon" aria-hidden="true">
+                    <i className="fas fa-map-marker-alt" />
+                  </span>
                   <div>
-                    <strong style={{ display: 'block', color: '#2B1717', marginBottom: '4px', fontSize: '1.05rem' }}>Alamat Lengkap</strong>
-                    <span style={{ color: '#555', lineHeight: 1.5 }}>{outlet.address}</span>
+                    <strong>Alamat lengkap</strong>
+                    <span>{address}</span>
                   </div>
                 </div>
-
-                <div className="info-item">
-                  <div className="info-icon">
-                    <i className="fas fa-clock"></i>
-                  </div>
+                <div className="outlet-detail-info-item">
+                  <span className="outlet-detail-info-icon" aria-hidden="true">
+                    <i className="fas fa-clock" />
+                  </span>
                   <div>
-                    <strong style={{ display: 'block', color: '#2B1717', marginBottom: '4px', fontSize: '1.05rem' }}>Jam Operasional</strong>
-                    <span style={{ color: '#555' }}>{outlet.hours}</span>
+                    <strong>Jam operasional</strong>
+                    <span>{hours}</span>
                   </div>
                 </div>
-
-                <div className="info-item">
-                  <div className="info-icon">
-                    <i className="fas fa-phone-alt"></i>
-                  </div>
+                <div className="outlet-detail-info-item">
+                  <span className="outlet-detail-info-icon" aria-hidden="true">
+                    <i className="fas fa-phone-alt" />
+                  </span>
                   <div>
-                    <strong style={{ display: 'block', color: '#2B1717', marginBottom: '4px', fontSize: '1.05rem' }}>Telepon / WhatsApp</strong>
-                    <span style={{ color: '#555' }}>{outlet.phone}</span>
+                    <strong>Telepon / WhatsApp</strong>
+                    <span>{phone}</span>
                   </div>
                 </div>
               </div>
 
-              {/* Action Buttons CTA */}
-              <div className="action-buttons" style={{ display: 'flex', gap: '15px', marginTop: 'auto' }}>
-                <a 
-                  href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(outlet.name + ' ' + outlet.address)}`} 
-                  target="_blank" 
-                  rel="noopener noreferrer" 
-                  className="detail-btn btn-primary" 
+              <div className="outlet-detail-actions">
+                <a
+                  className="outlet-button outlet-button-primary"
+                  href={directionsUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
                   title="Buka rute di Google Maps"
                 >
-                  <i className="fas fa-directions"></i> Petunjuk Arah
+                  <i className="fas fa-diamond-turn-right" aria-hidden="true" />
+                  Petunjuk arah
                 </a>
-                <a 
-                  href={`https://wa.me/${waPhone}`} 
-                  target="_blank" 
-                  rel="noopener noreferrer" 
-                  className="detail-btn btn-secondary" 
-                  title="Hubungi via WhatsApp"
+                <a
+                  className="outlet-button outlet-button-quiet"
+                  href={`https://wa.me/${waPhone}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
                 >
-                  <i className="fab fa-whatsapp" style={{ fontSize: '1.2rem' }}></i> Hubungi
+                  <i className="fab fa-whatsapp" aria-hidden="true" />
+                  Hubungi outlet
                 </a>
               </div>
             </div>
           </div>
-          
+
           {outlet.map_url && (
-            <div style={{ width: '100%', height: '450px', borderTop: '1px solid #f0f0f0' }}>
-              <iframe 
-                src={outlet.map_url} 
+            <div className="outlet-map">
+              <iframe
+                src={outlet.map_url}
                 title={`Peta lokasi ${outlet.name}`}
-                width="100%" 
-                height="100%" 
-                style={{ border: 0 }} 
-                allowFullScreen 
-                loading="lazy" 
+                allowFullScreen
+                loading="lazy"
                 referrerPolicy="no-referrer-when-downgrade"
-              ></iframe>
+              />
             </div>
           )}
-        </div>
-      </section>
-    </>
+        </article>
+      </div>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+      />
+    </section>
   );
 }
