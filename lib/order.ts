@@ -235,14 +235,20 @@ export function ratingFromStars(item: MenuItem): number {
 }
 
 export function resolveOutletPhone(outlet: Pick<Outlet, 'phone'> | undefined): string {
+  return normalizeOutletPhone(outlet) || ADMIN_WHATSAPP_FALLBACK;
+}
+
+export function normalizeOutletPhone(outlet: Pick<Outlet, 'phone'> | undefined): string | null {
   const digits = (outlet?.phone || '').replace(/\D/g, '');
-  if (!digits) return ADMIN_WHATSAPP_FALLBACK;
+  if (!digits) return null;
   const normalized = digits.startsWith('0')
     ? `62${digits.slice(1)}`
     : digits.startsWith('8')
       ? `62${digits}`
       : digits;
-  return normalized.length >= 10 ? normalized : ADMIN_WHATSAPP_FALLBACK;
+  return normalized.startsWith('62') && normalized.length >= 10 && normalized.length <= 15
+    ? normalized
+    : null;
 }
 
 export function buildWhatsAppMessage(
@@ -253,25 +259,32 @@ export function buildWhatsAppMessage(
   const menuLines = order.lines
     .map(
       (line) =>
-        `- ${line.name} ${line.quantity}x @ ${formatRupiah(line.unitPrice)} = ${formatRupiah(line.lineTotal)}`,
+        `• ${line.name} × ${line.quantity}\n  ${formatRupiah(line.unitPrice)} x ${line.quantity} = ${formatRupiah(line.lineTotal)}`,
     )
-    .join('\n');
+    .join('\n\n');
 
   const parts = [
-    'Hallo admin *SVARGA DIMSUM*',
-    '______________________________________',
-    `Nama : ${form.customerName.trim() || '-'}`,
-    'Pesanan :',
+    '🧾 *INVOICE PEMESANAN*',
+    '*SVARGA DIMSUM*',
+    '━━━━━━━━━━━━━━━━━━━━',
+    '*PESANAN*',
     menuLines,
-    `Total: ${formatRupiah(order.subtotal)} (${order.totalQty} item)`,
+    '━━━━━━━━━━━━━━━━━━━━',
+    `*TOTAL (${order.totalQty} item)*`,
+    `*${formatRupiah(order.subtotal)}*`,
+    '',
+    '*DETAIL PEMESAN*',
+    `Nama: ${form.customerName.trim() || '-'}`,
+    `No. telepon: ${form.customerPhone.trim() || '-'}`,
     `Catatan: ${form.orderNotes.trim() || '-'}`,
-    `No telp : ${form.customerPhone.trim() || '-'}`,
-    `Jenis Pembayaran : ${form.paymentMethod.toUpperCase()} (Wajib Kirim Bukti Transfer)`,
-    `Waktu pengambilan : ${formatDateID(form.bookingDate)} @ ${form.bookingTime}`,
-    `Outlet : ${outlet?.name || '-'}`,
-    `metode : ${form.deliveryMethod || '-'}`,
-    `Alamat Toko : ${outlet?.address || '-'}`,
-    '______________________________________',
+    `Pembayaran: ${form.paymentMethod.toUpperCase()} (wajib kirim bukti transfer)`,
+    '',
+    '*PENGAMBILAN*',
+    `Tanggal & jam: ${formatDateID(form.bookingDate)} @ ${form.bookingTime}`,
+    `Outlet: *${outlet?.name || '-'}*`,
+    `Metode: ${form.deliveryMethod || '-'}`,
+    `Alamat outlet: ${outlet?.address || '-'}`,
+    '━━━━━━━━━━━━━━━━━━━━',
     'Terima kasih sudah order di Svarga Dimsum🥟',
     'Semoga Suka dengan Produk kami, Mohon bantuan Story di instagram/Whatapps, Karna support dari kalian adalah semangat kami🙌🏻',
   ];

@@ -6,7 +6,6 @@ import {
   CartItem,
   CheckoutRequest,
   MAX_QTY_PER_ITEM,
-  clearCart,
   decrementItem,
   incrementItem,
   subscribeToCheckoutRequest,
@@ -26,8 +25,8 @@ import {
   formatDateID,
   formatRupiah,
   normalizePhone,
+  normalizeOutletPhone,
   resolveOrderItems,
-  resolveOutletPhone,
   todayISODate,
   validateCheckout,
 } from '@/lib/order';
@@ -237,7 +236,7 @@ export default function OrderCheckoutModal({
     }
   }
 
-  async function submitOrder() {
+  function submitOrder() {
     if (isSubmitting) return;
 
     if (outlets.length === 0) {
@@ -258,8 +257,9 @@ export default function OrderCheckoutModal({
       setErrors({ items: 'Pesanan kosong. Silakan pilih menu terlebih dahulu.' });
       return;
     }
-    if (!invoiceFile) {
-      setNotice(invoiceImageError || 'Gambar invoice masih disiapkan. Silakan coba beberapa saat lagi.');
+    const targetPhone = normalizeOutletPhone(selectedOutlet);
+    if (!targetPhone) {
+      setErrors({ outletSlug: 'Nomor WhatsApp outlet ini belum valid. Silakan hubungi admin toko.' });
       return;
     }
 
@@ -267,37 +267,15 @@ export default function OrderCheckoutModal({
     setIsSubmitting(true);
     saveCheckoutProfile(form);
 
-    const targetPhone = resolveOutletPhone(selectedOutlet);
     const url = buildWhatsAppUrl(targetPhone, message);
-    const canShareImage =
-      typeof navigator.share === 'function' &&
-      typeof navigator.canShare === 'function' &&
-      navigator.canShare({ files: [invoiceFile] });
+    window.open(url, '_blank', 'noopener,noreferrer');
+    setWaFallbackUrl(url);
+    setNotice('Invoice berformat teks sudah terisi di chat WhatsApp outlet. Tekan Kirim di WhatsApp untuk mengirim pesanan.');
+    setIsSubmitting(false);
+  }
 
-    if (canShareImage) {
-      try {
-        await navigator.share({
-          files: [invoiceFile],
-          title: 'Invoice Pesanan Svarga Dimsum',
-          text: message,
-        });
-        if (!directItem) clearCart();
-        closeModal();
-      } catch (error) {
-        if (error instanceof DOMException && error.name === 'AbortError') {
-          setNotice('Berbagi invoice dibatalkan. Pesanan tetap tersimpan di keranjang.');
-        } else {
-          setNotice(
-            error instanceof Error
-              ? `Invoice gagal dibagikan: ${error.message}`
-              : 'Invoice gagal dibagikan. Pesanan tetap tersimpan di keranjang.',
-          );
-        }
-      } finally {
-        setIsSubmitting(false);
-      }
-      return;
-    }
+  function saveInvoiceImage() {
+    if (!invoiceFile) return;
 
     const downloadUrl = URL.createObjectURL(invoiceFile);
     const downloadLink = document.createElement('a');
@@ -305,13 +283,7 @@ export default function OrderCheckoutModal({
     downloadLink.download = invoiceFile.name;
     downloadLink.click();
     window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 60_000);
-
-    window.open(url, '_blank', 'noopener,noreferrer');
-    setWaFallbackUrl(url);
-    setNotice(
-      'Gambar invoice sudah diunduh. Lampirkan file invoice-svarga-dimsum.png di WhatsApp sebelum mengirim. Jika WhatsApp belum terbuka, gunakan tombol Buka WhatsApp Manual.',
-    );
-    setIsSubmitting(false);
+    setNotice('Gambar invoice berhasil disimpan ke perangkat Anda.');
   }
 
   async function handleCopyMessage() {
@@ -819,7 +791,19 @@ export default function OrderCheckoutModal({
                           Semoga Suka dengan Produk kami, Mohon bantuan Story di instagram/Whatapps, Karna support dari kalian adalah semangat kami🙌🏻
                         </footer>
                       </article>
-                      <p className="oc-hint">Invoice dibagikan sebagai gambar PNG. Pilih WhatsApp dari menu berbagi, lalu kirim invoice ke outlet.</p>
+                      <p className="oc-hint">Invoice dikirim sebagai pesan berformat rapi di WhatsApp outlet yang dipilih.</p>
+                      <button
+                        type="button"
+                        className="oc-submit oc-submit-secondary"
+                        onClick={saveInvoiceImage}
+                        disabled={!invoiceFile}
+                      >
+                        {invoiceFile
+                          ? 'Simpan Gambar Invoice'
+                          : invoiceImageError
+                            ? 'Gambar Invoice Tidak Tersedia'
+                            : 'Menyiapkan Gambar Invoice...'}
+                      </button>
                       {invoiceImageError && <div className="oc-error" role="alert">{invoiceImageError}</div>}
                     </>
                   )}
@@ -828,12 +812,12 @@ export default function OrderCheckoutModal({
                     type="button"
                     className="oc-submit"
                     onClick={() => void submitOrder()}
-                    disabled={isSubmitting || outlets.length === 0 || !invoiceFile}
+                    disabled={isSubmitting || outlets.length === 0}
                   >
                     {isSubmitting ? (
-                      'Menyiapkan invoice...'
+                      'Membuka WhatsApp...'
                     ) : (
-                      <>Bagikan Invoice Gambar <i className="fas fa-share-alt" aria-hidden="true"></i></>
+                      <>Kirim Invoice ke WhatsApp <i className="fab fa-whatsapp" aria-hidden="true"></i></>
                     )}
                   </button>
 
