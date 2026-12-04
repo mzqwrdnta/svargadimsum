@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { boardColumns } from '@/lib/game/config';
+import VictoryShareCard from './VictoryShareCard';
 import './MemoryGame.css';
 
 const PLAYER_KEY = 'svarga_player';
@@ -9,19 +10,18 @@ const PLAYER_KEY = 'svarga_player';
 interface CardTheme {
   id: string;
   label: string;
-  bg: string;
-  emoji: string;
+  image: string;
 }
 
 const CARD_THEMES: CardTheme[] = [
-  { id: 'dumpling', label: 'Dimsum Ayam', bg: 'linear-gradient(145deg, #FF6B35, #FF8F5E)', emoji: '🥟' },
-  { id: 'shrimp', label: 'Dimsum Udang', bg: 'linear-gradient(145deg, #F97316, #FB923C)', emoji: '🍤' },
-  { id: 'sushi', label: 'Sushi Roll', bg: 'linear-gradient(145deg, #EC4899, #F472B6)', emoji: '🍣' },
-  { id: 'onigiri', label: 'Nasi Kepal', bg: 'linear-gradient(145deg, #3B82F6, #60A5FA)', emoji: '🍙' },
-  { id: 'oden', label: 'Bakso Kuah', bg: 'linear-gradient(145deg, #8B5CF6, #A78BFA)', emoji: '🍢' },
-  { id: 'ramen', label: 'Mie Hangat', bg: 'linear-gradient(145deg, #EAB308, #FACC15)', emoji: '🍜' },
-  { id: 'dango', label: 'Mochi Manis', bg: 'linear-gradient(145deg, #14B8A6, #2DD4BF)', emoji: '🍡' },
-  { id: 'cracker', label: 'Pangsit Crispy', bg: 'linear-gradient(145deg, #EF4444, #F87171)', emoji: '🍘' },
+  { id: 'mentai-foil', label: 'Dimsum Mentai', image: '/img/dimsum_mentai.png' },
+  { id: 'dimsum-ori', label: 'Dimsum Original', image: '/img/dimsum_ori.png' },
+  { id: 'dumpling-chili', label: 'Dumpling Chili', image: '/img/Dumpling.png' },
+  { id: 'mentai-nori', label: 'Mentai Nori', image: '/img/DimsumMentai.jpeg' },
+  { id: 'dimsum-spesial', label: 'Dimsum Spesial', image: '/img/Dimsum.jpeg' },
+  { id: 'dumpling-keju', label: 'Dumpling Keju', image: '/img/DumplingIkan.jpeg' },
+  { id: 'wonton-pedas', label: 'Wonton Pedas', image: '/img/dumpling-ayam.jpeg' },
+  { id: 'gyoza-kuah', label: 'Gyoza Chili Oil', image: '/img/dumpling-ikan.jpeg' },
 ];
 
 type GameState = 'LOADING' | 'CLOSED' | 'WINNER_EXISTS' | 'ALREADY_PLAYED' | 'REGISTER' | 'PLAYING' | 'WON' | 'LOST';
@@ -49,14 +49,15 @@ export interface MemoryGameProps {
   initialConfig?: PublicGameConfig | null;
   initialTodayWinners?: WinnerItem[];
   adminWhatsapp?: string;
+  brandInstagram?: string;
 }
 
-const CONFETTI_PIECES = Array.from({ length: 40 }, (_, i) => ({
+const CONFETTI_PIECES = Array.from({ length: 32 }, (_, i) => ({
   left: `${(i * 23 + (i % 5) * 7) % 100}%`,
-  delay: `${((i * 17) % 25) / 10}s`,
-  duration: `${2.2 + ((i * 13) % 20) / 10}s`,
-  color: ['#FF6B35', '#10b981', '#3b82f6', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899'][i % 7],
-  size: `${6 + (i % 4) * 2}px`,
+  delay: `${((i * 17) % 22) / 10}s`,
+  duration: `${2.2 + ((i * 13) % 18) / 10}s`,
+  color: ['#b95735', '#ff6b35', '#d97706', '#16a34a', '#2b1717', '#eab308'][i % 6],
+  size: `${6 + (i % 3) * 2}px`,
   round: i % 2 === 0,
 }));
 
@@ -108,6 +109,7 @@ export default function MemoryGame({
   initialConfig = null,
   initialTodayWinners = [],
   adminWhatsapp = '6285213963005',
+  brandInstagram = '@svarga.foodies',
 }: MemoryGameProps) {
   const mappedInitialState: GameState =
     initialStatus === 'CLOSED'
@@ -128,9 +130,11 @@ export default function MemoryGame({
   const [roundNum, setRoundNum] = useState(1);
   const [soundOn, setSoundOn] = useState(true);
   const [result, setResult] = useState('');
+  const [statusTone, setStatusTone] = useState<'neutral' | 'match' | 'warn'>('neutral');
   const [isRoundResetting, setIsRoundResetting] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [pendingWinDuration, setPendingWinDuration] = useState<number | null>(null);
+  const [winDuration, setWinDuration] = useState(0);
   const [voucherCode, setVoucherCode] = useState('');
   const [copyFeedback, setCopyFeedback] = useState('');
   const [cards, setCards] = useState<CardTheme[]>([]);
@@ -173,6 +177,16 @@ export default function MemoryGame({
   useEffect(() => {
     formDataRef.current = formData;
   }, [formData]);
+
+  // Preload dimsum card images so card flips never flash blank during timed play.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const sources = ['/img/maskot2.png', ...CARD_THEMES.map((theme) => theme.image)];
+    for (const src of sources) {
+      const img = new window.Image();
+      img.src = src;
+    }
+  }, []);
 
   const fetchWinners = useCallback(async () => {
     try {
@@ -296,7 +310,8 @@ export default function MemoryGame({
         isRoundTransitionRef.current = true;
         setIsRoundResetting(true);
         setMismatchPair([]);
-        setResult(`⏰ Waktu habis! Sisa nyawa: ${chancesRef.current}. Ronde baru dimulai...`);
+        setStatusTone('warn');
+        setResult(`Waktu habis! Sisa nyawa: ${chancesRef.current}. Ronde baru dimulai...`);
         playTone(soundOnRef.current, 'mismatch');
 
         if (nextRoundTimeoutRef.current) clearTimeout(nextRoundTimeoutRef.current);
@@ -307,6 +322,7 @@ export default function MemoryGame({
         }, 1500);
       } else {
         playTone(soundOnRef.current, 'lose');
+        setStatusTone('warn');
         setResult('Waktu & nyawa kamu telah habis untuk hari ini.');
         clearPlayer();
         void reportLoss(formDataRef.current.whatsapp);
@@ -333,7 +349,8 @@ export default function MemoryGame({
     setFlipped([]);
     setMatched([]);
     setMismatchPair([]);
-    setResult('');
+    setStatusTone('neutral');
+    setResult('Pilih dua kartu untuk mencari pasangan yang sama.');
 
     const gameTimer = config?.timer || 45;
     timerRef.current = gameTimer;
@@ -453,6 +470,7 @@ export default function MemoryGame({
         setMoves(0);
         setRoundNum(1);
         setPendingWinDuration(null);
+        setWinDuration(0);
         chancesRef.current = config.lives;
         timerRef.current = config.timer;
         gameStateRef.current = 'PLAYING';
@@ -485,7 +503,8 @@ export default function MemoryGame({
 
   const submitWin = useCallback(async (duration: number) => {
     setIsSubmitting(true);
-    setResult('Memproses hadiah voucher...');
+    setStatusTone('match');
+    setResult('Semua pasangan cocok! Memproses hadiah voucher...');
     try {
       const res = await fetch('/api/game/finish', {
         method: 'POST',
@@ -501,18 +520,21 @@ export default function MemoryGame({
       if (data.success) {
         playTone(soundOnRef.current, 'win');
         setPendingWinDuration(null);
+        setWinDuration(duration);
         setVoucherCode(data.voucher);
         setGameState('WON');
         clearPlayer();
-        setResult('🎉 Selamat! Kamu Menang!');
+        setResult('Selamat! Kamu Menang!');
         void fetchWinners();
         void fetchAllWinners();
       } else if (res.status >= 500) {
         setPendingWinDuration(duration);
+        setStatusTone('warn');
         setResult(data.message || 'Server sibuk. Klik tombol di bawah untuk kirim ulang klaim.');
       } else {
         playTone(soundOnRef.current, 'lose');
         setPendingWinDuration(null);
+        setStatusTone('warn');
         setResult(data.message || 'Permintaan tidak dapat diproses.');
         clearPlayer();
         setGameState('LOST');
@@ -520,6 +542,7 @@ export default function MemoryGame({
     } catch (err) {
       console.error('Finish game error:', err);
       setPendingWinDuration(duration);
+      setStatusTone('warn');
       setResult('Koneksi terputus saat mengklaim voucher. Tekan tombol coba lagi!');
     } finally {
       setIsSubmitting(false);
@@ -556,6 +579,8 @@ export default function MemoryGame({
         flippedRef.current = [];
         setFlipped([]);
         isProcessingRef.current = false;
+        setStatusTone('match');
+        setResult(`Cocok! Pasangan ${firstCard.label} terbuka.`);
 
         if (newMatched.length === cards.length) {
           if (intervalRef.current) {
@@ -569,6 +594,8 @@ export default function MemoryGame({
       } else {
         playTone(soundOnRef.current, 'mismatch');
         setMismatchPair([firstIdx, secondIdx]);
+        setStatusTone('warn');
+        setResult('Belum cocok — ingat posisinya ya.');
         if (mismatchTimeoutRef.current) clearTimeout(mismatchTimeoutRef.current);
         mismatchTimeoutRef.current = setTimeout(() => {
           mismatchTimeoutRef.current = null;
@@ -576,7 +603,7 @@ export default function MemoryGame({
           setFlipped([]);
           setMismatchPair([]);
           isProcessingRef.current = false;
-        }, 700);
+        }, 550);
       }
     }
   }, [cards, startTime, submitWin]);
@@ -599,9 +626,9 @@ export default function MemoryGame({
   };
 
   const getDifficultyLabel = (d: string) => {
-    if (d === 'easy') return { label: 'Mudah', color: '#10b981', emoji: '🟢' };
-    if (d === 'hard') return { label: 'Sulit', color: '#ef4444', emoji: '🔴' };
-    return { label: 'Sedang', color: '#f59e0b', emoji: '🟡' };
+    if (d === 'easy') return { label: 'Mudah', color: '#15803d' };
+    if (d === 'hard') return { label: 'Sulit', color: '#b91c1c' };
+    return { label: 'Sedang', color: '#b45309' };
   };
 
   const gridLayout = useMemo(
@@ -609,23 +636,39 @@ export default function MemoryGame({
     [gameConfig?.pairs],
   );
 
+  const discoveredPairs = useMemo(() => {
+    const seen = new Set<string>();
+    const list: CardTheme[] = [];
+    for (const idx of matched) {
+      const card = cards[idx];
+      if (card && !seen.has(card.id)) {
+        seen.add(card.id);
+        list.push(card);
+      }
+    }
+    return list;
+  }, [matched, cards]);
+
+  const totalLives = gameConfig?.lives || 3;
+  const totalPairs = gameConfig?.pairs || 6;
+
   const renderContent = () => {
     switch (gameState) {
       case 'LOADING':
         return (
           <div className="game-message">
-            <div className="game-spinner"></div>
-            <p>Memuat data permainan...</p>
+            <div className="game-spinner" />
+            <p>Memuat arena permainan...</p>
           </div>
         );
 
       case 'CLOSED':
         return (
           <div className="game-message">
-            <div className="game-icon-circle" style={{ background: 'rgba(239,68,68,0.1)' }}>
-              <i className="fas fa-lock" style={{ color: '#ef4444' }}></i>
+            <div className="game-icon-circle is-closed">
+              <i className="fas fa-lock" aria-hidden="true" />
             </div>
-            <h3>Game Ditutup</h3>
+            <h3>Game Sedang Tutup</h3>
             <p>{closedMessage}</p>
           </div>
         );
@@ -633,51 +676,56 @@ export default function MemoryGame({
       case 'WINNER_EXISTS':
         return (
           <div className="game-message">
-            <div className="game-icon-circle" style={{ background: 'rgba(245,158,11,0.1)' }}>
-              <i className="fas fa-trophy" style={{ color: '#f59e0b' }}></i>
+            <div className="game-icon-circle is-winner">
+              <i className="fas fa-trophy" aria-hidden="true" />
             </div>
-            <h3>Sudah Ada Pemenang Hari Ini</h3>
-            {todayWinners.map((w, i) => (
-              <div key={i} className="winner-badge">
-                <i className="fas fa-medal" style={{ color: '#FFD700' }}></i>
-                <span>{w.nama}</span>
-              </div>
-            ))}
-            <p>Kesempatanmu kembali terbuka besok!</p>
+            <h3>Kuota Pemenang Hari Ini Terpenuhi</h3>
+            <div className="winner-badges-row">
+              {todayWinners.map((w, i) => (
+                <div key={i} className="winner-badge">
+                  <i className="fas fa-medal" aria-hidden="true" />
+                  <span>{w.nama}</span>
+                </div>
+              ))}
+            </div>
+            <p>Terima kasih sudah mampir! Kesempatan bermain dibuka lagi besok.</p>
           </div>
         );
 
       case 'ALREADY_PLAYED':
         return (
           <div className="game-message">
-            <div className="game-icon-circle" style={{ background: 'rgba(59,130,246,0.1)' }}>
-              <i className="fas fa-user-check" style={{ color: '#3b82f6' }}></i>
+            <div className="game-icon-circle is-played">
+              <i className="fas fa-user-check" aria-hidden="true" />
             </div>
-            <h3>Sudah Bermain</h3>
-            <p>Kamu sudah menggunakan kesempatanmu hari ini. Coba lagi besok!</p>
+            <h3>Kesempatan Hari Ini Sudah Terpakai</h3>
+            <p>Setiap nomor WhatsApp memiliki 1 kesempatan per hari. Yuk coba lagi besok!</p>
           </div>
         );
 
-      case 'REGISTER':
+      case 'REGISTER': {
+        const diff = getDifficultyLabel(gameConfig?.difficulty || 'medium');
         return (
           <form className="register-form" onSubmit={handleStartGame}>
-            <h3>Daftar untuk Bermain</h3>
-            <p>Masukkan data diri kamu untuk mulai bermain dan mengklaim voucher.</p>
+            <div className="register-head">
+              <span className="register-eyebrow">Pendaftaran Pemain</span>
+              <h3>Isi Data &amp; Mulai Bermain</h3>
+              <p>Cocokkan semua pasangan kartu dimsum sebelum waktu habis untuk mengklaim voucher.</p>
+            </div>
+
             {gameConfig && (
               <div className="game-info-bar">
                 <div className="info-item">
                   <span className="info-label">Level</span>
-                  <span className="info-value" style={{ color: getDifficultyLabel(gameConfig.difficulty).color }}>
-                    {getDifficultyLabel(gameConfig.difficulty).emoji} {getDifficultyLabel(gameConfig.difficulty).label}
-                  </span>
+                  <span className="info-value" style={{ color: diff.color }}>{diff.label}</span>
                 </div>
                 <div className="info-item">
-                  <span className="info-label">Kartu</span>
+                  <span className="info-label">Pasangan</span>
                   <span className="info-value">{gameConfig.pairs} Pasang</span>
                 </div>
                 <div className="info-item">
-                  <span className="info-label">Waktu</span>
-                  <span className="info-value">{gameConfig.timer}s</span>
+                  <span className="info-label">Durasi</span>
+                  <span className="info-value">{gameConfig.timer} detik</span>
                 </div>
                 <div className="info-item">
                   <span className="info-label">Pemenang</span>
@@ -685,7 +733,9 @@ export default function MemoryGame({
                 </div>
               </div>
             )}
-            {result && <div className="error-banner">{result}</div>}
+
+            {result && <div className="error-banner" role="alert">{result}</div>}
+
             <div className="form-group">
               <label htmlFor="game-nama">Nama Lengkap</label>
               <input
@@ -700,6 +750,7 @@ export default function MemoryGame({
               />
               {formErrors.nama && <div className="error-text">{formErrors.nama}</div>}
             </div>
+
             <div className="form-group">
               <label htmlFor="game-wa">No. WhatsApp</label>
               <input
@@ -715,6 +766,7 @@ export default function MemoryGame({
               />
               {formErrors.whatsapp && <div className="error-text">{formErrors.whatsapp}</div>}
             </div>
+
             <div className="form-grid-2">
               <div className="form-group optional-field">
                 <label htmlFor="game-kota">Kota</label>
@@ -745,72 +797,91 @@ export default function MemoryGame({
                 {formErrors.instagram && <div className="error-text">{formErrors.instagram}</div>}
               </div>
             </div>
+
             <button
               type="submit"
               className="start-btn-modern"
               disabled={isSubmitting}
             >
-              {isSubmitting ? 'Mempersiapkan Papan...' : 'Mulai Sekarang'}
+              {isSubmitting ? 'Mempersiapkan Kartu...' : 'Mulai Tantangan'}
+              <i className="fas fa-arrow-right" aria-hidden="true" />
             </button>
           </form>
         );
+      }
 
       case 'PLAYING': {
         const maxTime = gameConfig?.timer || 45;
         const timePercent = Math.max(0, Math.min(100, (timer / maxTime) * 100));
-        const progressColor = timePercent > 50 ? '#10b981' : timePercent > 20 ? '#f59e0b' : '#ef4444';
+        const progressColor = timePercent > 50 ? '#16a34a' : timePercent > 20 ? '#d97706' : '#dc2626';
 
         return (
           <div className="playing-stage">
             <div className="playing-toolbar">
-              <span className="round-pill">
-                Ronde {roundNum} • {moves} Langkah
-              </span>
+              <div className="toolbar-pills">
+                <span className="round-pill">Ronde {roundNum}</span>
+                <span className="moves-pill">{moves} Langkah</span>
+              </div>
               <button
                 type="button"
-                className="sound-toggle-btn"
+                className={`sound-toggle-btn ${soundOn ? 'is-on' : ''}`}
                 onClick={() => setSoundOn((s) => !s)}
                 aria-label={soundOn ? 'Matikan suara game' : 'Nyalakan suara game'}
                 title={soundOn ? 'Suara Aktif' : 'Suara Mati'}
               >
-                <i className={`fas ${soundOn ? 'fa-volume-up' : 'fa-volume-mute'}`} aria-hidden="true"></i>
-                <span>{soundOn ? 'Suara' : 'Hening'}</span>
+                <i className={`fas ${soundOn ? 'fa-volume-up' : 'fa-volume-mute'}`} aria-hidden="true" />
+                <span>{soundOn ? 'Suara Aktif' : 'Hening'}</span>
               </button>
             </div>
 
-            <div className="game-stats">
-              <div className="stat-box">
-                <h5>Waktu</h5>
-                <p className={timer <= 10 ? 'timer-warning' : ''} aria-live="off">{timer}s</p>
+            <div className="game-hud">
+              <div className="game-stats">
+                <div className="stat-box">
+                  <h5>Sisa Waktu</h5>
+                  <p className={`stat-timer ${timer <= 10 ? 'timer-warning' : ''}`} aria-live="off">
+                    {timer}s
+                  </p>
+                </div>
+                <div className="stat-box">
+                  <h5>Nyawa</h5>
+                  <div className="stat-lives" aria-label={`Sisa ${chances} dari ${totalLives} nyawa`}>
+                    {totalLives <= 5 ? (
+                      Array.from({ length: totalLives }, (_, i) => (
+                        <i
+                          key={i}
+                          className={`fas fa-heart life-heart ${i < chances ? 'is-alive' : 'is-spent'}`}
+                          aria-hidden="true"
+                        />
+                      ))
+                    ) : (
+                      <span className="lives-compact">
+                        <i className="fas fa-heart life-heart is-alive" aria-hidden="true" /> ×{chances}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <div className="stat-box">
+                  <h5>Pasangan</h5>
+                  <p className="stat-pairs">
+                    {discoveredPairs.length}
+                    <span className="stat-sub">/{totalPairs}</span>
+                  </p>
+                </div>
+                <div className="stat-box">
+                  <h5>Level</h5>
+                  <p className="stat-level">{getDifficultyLabel(gameConfig?.difficulty || 'medium').label}</p>
+                </div>
               </div>
-              <div className="stat-box">
-                <h5>Nyawa</h5>
-                <p className="stat-lives" aria-label={`Sisa ${chances} nyawa`}>
-                  {chances > 0
-                    ? chances <= 5
-                      ? '❤️'.repeat(chances)
-                      : `❤️ ×${chances}`
-                    : '💀'}
-                </p>
-              </div>
-              <div className="stat-box">
-                <h5>Pasangan</h5>
-                <p>{matched.length / 2}<span className="stat-sub">/{gameConfig?.pairs || 6}</span></p>
-              </div>
-              <div className="stat-box">
-                <h5>Level</h5>
-                <p className="stat-level">{getDifficultyLabel(gameConfig?.difficulty || 'medium').emoji}</p>
+
+              <div className="timer-progress-wrap" aria-hidden="true">
+                <div
+                  className="timer-progress-bar"
+                  style={{ width: `${timePercent}%`, backgroundColor: progressColor }}
+                />
               </div>
             </div>
 
-            <div className="timer-progress-wrap">
-              <div
-                className="timer-progress-bar"
-                style={{ width: `${timePercent}%`, backgroundColor: progressColor }}
-              />
-            </div>
-
-            <div className="board-container">
+            <div className="board-surface">
               <div
                 className={`game-grid-modern${isRoundResetting ? ' grid-paused' : ''}`}
                 style={{
@@ -832,7 +903,7 @@ export default function MemoryGame({
                       disabled={isOpen || isRoundResetting}
                       aria-label={
                         isMatched
-                          ? `Kartu ${position} (${card.label}), sudah dicocokkan`
+                          ? `Kartu ${position} (${card.label}), pasangan sudah ditemukan dan terbuka`
                           : isOpen
                             ? `Kartu ${position} (${card.label}), terbuka`
                             : `Kartu ${position}, tertutup. Pilih untuk membuka.`
@@ -841,18 +912,34 @@ export default function MemoryGame({
                     >
                       <div className="card-inner">
                         <div className="card-front">
-                          <span className="card-q" aria-hidden="true">?</span>
+                          <div className="card-front-frame">
+                            <img
+                              src="/img/maskot2.png"
+                              alt=""
+                              aria-hidden="true"
+                              className="card-front-emblem"
+                            />
+                            <span className="card-front-brand" aria-hidden="true">SVARGA</span>
+                          </div>
                         </div>
-                        <div
-                          className="card-back"
-                          style={!isMatched ? { background: card.bg } : undefined}
-                        >
-                          <span className="card-emoji" aria-hidden="true">{card.emoji}</span>
-                          {isMatched && (
-                            <span className="card-check" aria-hidden="true">
-                              <i className="fas fa-check"></i>
-                            </span>
-                          )}
+
+                        <div className="card-back">
+                          <div className="card-photo-wrap">
+                            <img
+                              src={card.image}
+                              alt={card.label}
+                              className="card-photo"
+                              draggable={false}
+                            />
+                            {isMatched && (
+                              <span className="card-check" aria-hidden="true">
+                                <i className="fas fa-check" />
+                              </span>
+                            )}
+                          </div>
+                          <div className="card-caption">
+                            <span>{card.label}</span>
+                          </div>
                         </div>
                       </div>
                     </button>
@@ -861,13 +948,47 @@ export default function MemoryGame({
               </div>
             </div>
 
-            <div className="game-result-text" role="status" aria-live="polite">{result}</div>
+            <div className={`game-result-pill tone-${statusTone}`} role="status" aria-live="polite">
+              {result}
+            </div>
+
+            <div className="discovered-tray" aria-label="Daftar pasangan kartu yang sudah terbuka">
+              <div className="discovered-tray-head">
+                <span>
+                  <i className="fas fa-layer-group" aria-hidden="true" />
+                  Kartu Sudah Terbuka
+                </span>
+                <strong>{discoveredPairs.length} / {totalPairs} Pasang</strong>
+              </div>
+              <div className="discovered-slots">
+                {Array.from({ length: totalPairs }, (_, slotIdx) => {
+                  const found = discoveredPairs[slotIdx];
+                  if (found) {
+                    return (
+                      <div key={found.id} className="discovered-chip is-found">
+                        <img src={found.image} alt={found.label} className="discovered-chip-img" />
+                        <span className="discovered-chip-name">{found.label}</span>
+                        <span className="discovered-chip-badge" aria-hidden="true">
+                          <i className="fas fa-check" />
+                        </span>
+                      </div>
+                    );
+                  }
+                  return (
+                    <div key={`empty-${slotIdx}`} className="discovered-chip is-empty" aria-hidden="true">
+                      <span className="discovered-chip-q">?</span>
+                      <span className="discovered-chip-name">Belum terbuka</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
 
             {pendingWinDuration !== null && (
               <button
                 type="button"
                 className="start-btn-modern"
-                style={{ marginTop: '0.75rem' }}
+                style={{ marginTop: '0.85rem' }}
                 disabled={isSubmitting}
                 onClick={() => void submitWin(pendingWinDuration)}
               >
@@ -898,32 +1019,49 @@ export default function MemoryGame({
                 />
               ))}
             </div>
-            <h3>🎊 SELAMAT!</h3>
-            <p>Kamu berhasil memenangkan voucher diskon dalam {moves} langkah!</p>
+            <div className="win-badge-pill">
+              <i className="fas fa-trophy" aria-hidden="true" />
+              Selesai dalam {moves} langkah
+            </div>
+            <h3>Selamat! Kamu Menang</h3>
+            <p>Tunjukkan kode voucher di bawah ini saat memesan via WhatsApp atau langsung di outlet.</p>
             <div className="voucher-box">
-              <p>KODE VOUCHER KAMU:</p>
+              <p>KODE VOUCHER KAMU</p>
               <strong>{voucherCode}</strong>
               <button type="button" className="copy-btn" onClick={handleCopyVoucher}>
-                <i className="fas fa-copy" aria-hidden="true"></i> Salin Kode
+                <i className="fas fa-copy" aria-hidden="true" /> Salin Kode
               </button>
               <div className="copy-feedback" role="status" aria-live="polite">{copyFeedback}</div>
             </div>
             <button type="button" className="wa-share-btn" onClick={shareWhatsApp}>
-              <i className="fab fa-whatsapp"></i> Klaim via WhatsApp
+              <i className="fab fa-whatsapp" aria-hidden="true" /> Klaim via WhatsApp
             </button>
-            <p className="voucher-note">Voucher berlaku hari ini. Screenshot dan kirim ke WhatsApp admin!</p>
+            <p className="voucher-note">Voucher berlaku hari ini. Screenshot layar ini sebagai cadangan.</p>
+
+            <VictoryShareCard
+              playerName={formData.nama.trim()}
+              playerInstagram={formData.instagram}
+              playerCity={formData.kota}
+              moves={moves}
+              pairs={totalPairs}
+              durationSeconds={winDuration || Math.max(1, (gameConfig?.timer || 45) - timer)}
+              livesLeft={chances}
+              totalLives={totalLives}
+              brandIg={brandInstagram}
+              matchedCards={discoveredPairs}
+            />
           </div>
         );
 
       case 'LOST':
         return (
           <div className="game-message">
-            <div className="game-icon-circle" style={{ background: 'rgba(239,68,68,0.1)' }}>
-              <i className="fas fa-times-circle" style={{ color: '#ef4444' }}></i>
+            <div className="game-icon-circle is-closed">
+              <i className="fas fa-clock" aria-hidden="true" />
             </div>
-            <h3>Yah, Belum Berhasil</h3>
+            <h3>Kesempatan Kali Ini Habis</h3>
             <p>{result || 'Waktu kamu habis atau nyawa telah habis.'}</p>
-            <p>Jangan menyerah! Kesempatanmu terbuka lagi besok.</p>
+            <p>Jangan khawatir, kesempatan bermain akan terbuka kembali besok.</p>
           </div>
         );
 
@@ -937,12 +1075,12 @@ export default function MemoryGame({
       {renderContent()}
 
       {todayWinners.length > 0 && gameState !== 'PLAYING' && gameState !== 'WON' && (
-        <div style={{ marginTop: '2rem', padding: '1.25rem 0 0', borderTop: '1px solid #eee', textAlign: 'center' }}>
-          <p style={{ color: '#999', fontSize: '0.85rem', marginBottom: '8px' }}>Pemenang Hari Ini:</p>
-          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '8px' }}>
+        <div className="winners-footer-block">
+          <p className="winners-footer-title">Pemenang Hari Ini</p>
+          <div className="winner-badges-row">
             {todayWinners.map((w, i) => (
               <div key={i} className="winner-badge">
-                <i className="fas fa-medal" style={{ color: '#FFD700' }}></i>
+                <i className="fas fa-medal" aria-hidden="true" />
                 <span>{w.nama}</span>
               </div>
             ))}
@@ -951,17 +1089,15 @@ export default function MemoryGame({
       )}
 
       {allWinners.length > 0 && gameState !== 'PLAYING' && (
-        <div style={{ marginTop: '1.25rem', padding: '1.25rem 0 0', borderTop: '1px solid #eee' }}>
-          <p style={{ color: '#999', fontSize: '0.85rem', marginBottom: '12px', textAlign: 'center' }}>Daftar Pemenang</p>
-          <div style={{ maxHeight: '200px', overflowY: 'auto' }}>
+        <div className="winners-history-block">
+          <p className="winners-footer-title">Riwayat Pemenang Terbaru</p>
+          <div className="winners-history-list">
             {allWinners.map((w, i) => (
-              <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 12px', background: i % 2 === 0 ? '#fafafa' : 'transparent', borderRadius: '8px', fontSize: '0.85rem' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <span style={{ fontWeight: '700', color: '#2B1717' }}>{w.nama}</span>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#999', fontSize: '0.75rem' }}>
+              <div key={i} className="winners-history-row">
+                <span className="winners-history-name">{w.nama}</span>
+                <div className="winners-history-meta">
                   <span>{w.tanggal}</span>
-                  <span style={{ fontFamily: 'monospace', color: '#10b981', fontWeight: '600' }}>{w.voucher_code}</span>
+                  <span className="winners-history-code">{w.voucher_code}</span>
                 </div>
               </div>
             ))}

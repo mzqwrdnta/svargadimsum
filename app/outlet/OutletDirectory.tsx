@@ -1,9 +1,8 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import Link from 'next/link';
 import type { Outlet } from '@/lib/order';
-import { safeImageSrc } from '@/lib/order';
+import OutletCard from '@/components/OutletCard';
 
 export default function OutletDirectory({ outlets }: { outlets: Outlet[] }) {
   const [search, setSearch] = useState('');
@@ -61,81 +60,9 @@ export default function OutletDirectory({ outlets }: { outlets: Outlet[] }) {
 
       {filteredOutlets.length > 0 ? (
         <div className="outlet-grid">
-          {filteredOutlets.map((outlet) => {
-            const image = safeImageSrc(outlet.image, '/img/DimsumMentai.jpeg');
-            const address = outlet.address?.trim() || 'Alamat belum tersedia';
-            const hours = outlet.hours?.trim() || 'Hubungi outlet untuk informasi jam buka';
-            const directionsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${outlet.name} ${outlet.address || ''}`)}`;
-
-            return (
-              <article className="outlet-card" key={outlet.id || outlet.slug}>
-                <Link
-                  className="outlet-card-image-link"
-                  href={`/outlet/${encodeURIComponent(outlet.slug.trim())}`}
-                  aria-label={`Lihat detail ${outlet.name}`}
-                >
-                  <img className="outlet-card-image" src={image} alt="" loading="lazy" decoding="async" />
-                  <span className="outlet-card-image-badge">
-                    <i className="fas fa-location-dot" aria-hidden="true" />
-                    Svarga Dimsum
-                  </span>
-                </Link>
-
-                <div className="outlet-card-content">
-                  <div className="outlet-card-heading">
-                    <div>
-                      <p className="outlet-card-kicker">CABANG SVARGA</p>
-                      <h3>{outlet.name}</h3>
-                    </div>
-                    <span className="outlet-card-arrow" aria-hidden="true">
-                      <i className="fas fa-arrow-up-right-from-square" />
-                    </span>
-                  </div>
-                  {outlet.description && <p className="outlet-card-description">{outlet.description}</p>}
-
-                  <div className="outlet-card-details">
-                    <div className="outlet-card-detail">
-                      <span className="outlet-detail-icon" aria-hidden="true">
-                        <i className="fas fa-map-marker-alt" />
-                      </span>
-                      <div>
-                        <span className="outlet-detail-label">Alamat</span>
-                        <span className="outlet-detail-value">{address}</span>
-                      </div>
-                    </div>
-                    <div className="outlet-card-detail">
-                      <span className="outlet-detail-icon" aria-hidden="true">
-                        <i className="fas fa-clock" />
-                      </span>
-                      <div>
-                        <span className="outlet-detail-label">Jam operasional</span>
-                        <span className="outlet-detail-value">{hours}</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="outlet-card-actions">
-                    <Link
-                      className="outlet-button outlet-button-primary"
-                      href={`/outlet/${encodeURIComponent(outlet.slug.trim())}`}
-                    >
-                      Lihat detail <i className="fas fa-arrow-right" aria-hidden="true" />
-                    </Link>
-                    <a
-                      className="outlet-button outlet-button-quiet"
-                      href={directionsUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      aria-label={`Lihat ${outlet.name} di Google Maps`}
-                    >
-                      <i className="fas fa-diamond-turn-right" aria-hidden="true" />
-                      Peta
-                    </a>
-                  </div>
-                </div>
-              </article>
-            );
-          })}
+          {filteredOutlets.map((outlet) => (
+            <OutletCard key={outlet.id || outlet.slug} outlet={outlet} />
+          ))}
         </div>
       ) : (
         <div className="outlet-empty-state outlet-search-empty">

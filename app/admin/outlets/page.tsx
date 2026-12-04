@@ -8,7 +8,7 @@ function revalidateOutlets() {
   updateTag('outlets');
   revalidatePath('/admin/outlets');
   revalidatePath('/');
-  revalidatePath('/outlet');
+  revalidatePath('/outlet', 'layout');
 }
 
 export default async function OutletsPage() {

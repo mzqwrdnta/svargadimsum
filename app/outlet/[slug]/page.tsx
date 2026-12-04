@@ -2,20 +2,22 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getPublicOutlets } from '@/lib/data/public';
-import { resolveOutletPhone, safeImageSrc } from '@/lib/order';
+import {
+  extractMapEmbedSrc,
+  findOutletByParam,
+  outletDirectionsUrl,
+  outletUrlSlug,
+  resolveOutletPhone,
+  safeImageSrc,
+} from '@/lib/order';
 
 export const dynamicParams = true;
 
-function findOutletBySlug(outlets: Awaited<ReturnType<typeof getPublicOutlets>>, slug: string) {
-  const normalizedSlug = slug.trim().toLowerCase();
-  return outlets.find((outlet) => outlet.slug.trim().toLowerCase() === normalizedSlug);
-}
-
 export async function generateStaticParams() {
   const outlets = await getPublicOutlets();
-  return outlets.map((outlet) => ({
-    slug: outlet.slug,
-  }));
+  return outlets
+    .map((outlet) => ({ slug: outletUrlSlug(outlet) }))
+    .filter((entry) => entry.slug !== '');
 }
 
 export async function generateMetadata({
@@ -24,7 +26,7 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
-  const outlet = findOutletBySlug(await getPublicOutlets(), slug);
+  const outlet = findOutletByParam(await getPublicOutlets(), slug);
 
   if (!outlet) {
     return { title: 'Outlet Tidak Ditemukan' };
@@ -54,7 +56,7 @@ export default async function OutletDetailPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const outlet = findOutletBySlug(await getPublicOutlets(), slug);
+  const outlet = findOutletByParam(await getPublicOutlets(), slug);
 
   if (!outlet) {
     notFound();
@@ -65,7 +67,9 @@ export default async function OutletDetailPage({
   const address = outlet.address?.trim() || 'Alamat belum tersedia';
   const hours = outlet.hours?.trim() || 'Hubungi outlet untuk informasi jam buka';
   const phone = outlet.phone?.trim() || 'Tanya melalui WhatsApp';
-  const directionsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${outlet.name} ${outlet.address || ''}`)}`;
+  const directionsUrl = outletDirectionsUrl(outlet);
+  const mapSrc = extractMapEmbedSrc(outlet.map_url);
+  const canonicalSlug = outletUrlSlug(outlet);
   const jsonLd = {
     '@context': 'https://schema.org',
     '@type': 'Restaurant',
@@ -80,7 +84,7 @@ export default async function OutletDetailPage({
       addressCountry: 'ID',
     },
     telephone: outlet.phone,
-    url: `https://svargadimsum.com/outlet/${outlet.slug}`,
+    url: `https://svargadimsum.com/outlet/${canonicalSlug}`,
     menu: 'https://svargadimsum.com/menu',
     servesCuisine: 'Dimsum, Asian',
     priceRange: '$$',
@@ -173,10 +177,10 @@ export default async function OutletDetailPage({
             </div>
           </div>
 
-          {outlet.map_url && (
+          {mapSrc && (
             <div className="outlet-map">
               <iframe
-                src={outlet.map_url}
+                src={mapSrc}
                 title={`Peta lokasi ${outlet.name}`}
                 allowFullScreen
                 loading="lazy"

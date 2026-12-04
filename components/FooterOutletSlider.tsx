@@ -2,9 +2,9 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { safeImageSrc } from '@/lib/order';
+import { outletUrlSlug, safeImageSrc } from '@/lib/order';
 
-export default function FooterOutletSlider({ outlets }: { outlets: Array<{ slug: string; name: string; image?: string | null }> }) {
+export default function FooterOutletSlider({ outlets }: { outlets: Array<{ id?: string; slug: string; name: string; image?: string | null }> }) {
   const [currentIndex, setCurrentIndex] = useState(0);
   const router = useRouter();
 
@@ -25,7 +25,7 @@ export default function FooterOutletSlider({ outlets }: { outlets: Array<{ slug:
   const currentOutlet = outlets[currentIndex];
 
   const handleImageClick = () => {
-    router.push(`/outlet/${currentOutlet.slug}`);
+    router.push(`/outlet/${outletUrlSlug(currentOutlet)}`);
   };
 
   return (

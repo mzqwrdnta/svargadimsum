@@ -2,6 +2,7 @@ import { Metadata } from 'next';
 import HeroSection from '@/components/HeroSection';
 import AboutSection from '@/components/AboutSection';
 import GameGuide from '@/components/GameGuide';
+import OutletSection from '@/components/OutletSection';
 import OrderGuide from '@/components/OrderGuide';
 import MenuSection from '@/components/MenuSection';
 import FrozenSection from '@/components/FrozenSection';
@@ -22,6 +23,7 @@ export default function Home() {
       <MenuSection isDashboard={true} />
       <FrozenSection />
       <GameGuide />
+      <OutletSection />
       <ReviewSection />
     </>
   );

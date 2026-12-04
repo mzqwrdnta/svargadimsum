@@ -14,6 +14,7 @@ import {
   resolveGameConfig,
 } from '@/lib/game/server';
 import { getPublicSiteSettings } from '@/lib/data/public';
+import { extractInstagramHandle } from '@/lib/game/victory-card';
 
 export const metadata: Metadata = {
   title: 'Memory Game | Svarga Dimsum',
@@ -55,6 +56,7 @@ export default async function GamePage() {
   const siteSettings = await getPublicSiteSettings();
   const contactInfo = (siteSettings.contact_info as { phone?: string } | undefined) || {};
   const adminWhatsapp = contactInfo.phone || '6285213963005';
+  const brandInstagram = extractInstagramHandle(siteSettings.social_links);
 
   const activeFlag = isGameActive(settingsObj);
   const inSchedule = isWithinSchedule(settingsObj);
@@ -94,7 +96,7 @@ export default async function GamePage() {
   };
 
   const diffLabel = difficulty === 'easy' ? 'Mudah' : difficulty === 'hard' ? 'Sulit' : 'Sedang';
-  const diffColor = difficulty === 'easy' ? '#10b981' : difficulty === 'hard' ? '#ef4444' : '#f59e0b';
+  const diffColor = difficulty === 'easy' ? '#15803d' : difficulty === 'hard' ? '#b91c1c' : '#b45309';
 
   return (
     <>
@@ -107,38 +109,42 @@ export default async function GamePage() {
           </Link>
 
           <div className="game-header">
-            <h2>Uji Ingatanmu, <span>Dapatkan Diskon!</span></h2>
+            <span className="game-kicker">
+              <span className="game-kicker-dot" aria-hidden="true" />
+              SVARGA CHALLENGE
+            </span>
+            <h2>Uji Ingatanmu, <span>Menangkan Voucher!</span></h2>
             <p>
-              Cocokkan semua {pairs} pasangan kartu dimsum secepat mungkin untuk memenangkan kode voucher spesial!
+              Cocokkan seluruh {pairs} pasangan kartu menu Svarga Dimsum secepat mungkin untuk mendapatkan kode voucher spesial hari ini.
             </p>
             <div className="game-meta-bar">
               <div className="meta-chip">
-                <i className="fas fa-signal" style={{ color: diffColor }}></i>
+                <i className="fas fa-signal" style={{ color: diffColor }} aria-hidden="true" />
                 Level: <span style={{ color: diffColor }}>{diffLabel}</span>
               </div>
               <div className="meta-chip">
-                <i className="fas fa-th" style={{ color: '#FF6B35' }}></i>
+                <i className="fas fa-th" aria-hidden="true" />
                 {pairs} pasang ({pairs * 2} kartu)
               </div>
               <div className="meta-chip">
-                <i className="fas fa-clock" style={{ color: '#3b82f6' }}></i>
+                <i className="fas fa-clock" aria-hidden="true" />
                 {timer}s / ronde
               </div>
               <div className="meta-chip">
-                <i className="fas fa-heart" style={{ color: '#ef4444' }}></i>
+                <i className="fas fa-heart" aria-hidden="true" />
                 {lives} nyawa
               </div>
               <div className="meta-chip">
-                <i className="fas fa-trophy" style={{ color: '#f59e0b' }}></i>
+                <i className="fas fa-trophy" aria-hidden="true" />
                 {maxWinners} pemenang/hari
               </div>
               <div className="meta-chip">
-                <i className="fas fa-calendar" style={{ color: '#8b5cf6' }}></i>
+                <i className="fas fa-calendar" aria-hidden="true" />
                 {startHour} - {endHour} WIB
               </div>
               {!activeFlag && (
-                <div className="meta-chip" style={{ background: '#fef2f2', color: '#ef4444' }}>
-                  <i className="fas fa-lock"></i> Game sedang tidak aktif
+                <div className="meta-chip is-closed">
+                  <i className="fas fa-lock" aria-hidden="true" /> Game sedang tidak aktif
                 </div>
               )}
             </div>
@@ -150,6 +156,7 @@ export default async function GamePage() {
             initialConfig={initialConfig}
             initialTodayWinners={todayWinners}
             adminWhatsapp={adminWhatsapp}
+            brandInstagram={brandInstagram}
           />
 
           <div className="guide-grid">

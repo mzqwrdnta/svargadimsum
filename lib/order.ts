@@ -77,6 +77,62 @@ export function safeImageSrc(src: string | null | undefined, fallback: string): 
   return fallback;
 }
 
+function decodeSlugSafe(value: string): string {
+  let current = value;
+  for (let i = 0; i < 2; i++) {
+    try {
+      const next = decodeURIComponent(current);
+      if (next === current) break;
+      current = next;
+    } catch {
+      break;
+    }
+  }
+  return current;
+}
+
+export function toUrlSlug(value: string): string {
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+export function outletUrlSlug(outlet: Pick<Outlet, 'slug' | 'name' | 'id'>): string {
+  return toUrlSlug(outlet.slug || '') || toUrlSlug(outlet.name || '') || outlet.id || '';
+}
+
+export function findOutletByParam(outlets: Outlet[], rawParam: string): Outlet | undefined {
+  const decoded = decodeSlugSafe(rawParam).trim().toLowerCase();
+  if (!decoded) return undefined;
+  const slugified = toUrlSlug(decoded);
+
+  return outlets.find((outlet) => {
+    const dbSlug = (outlet.slug || '').trim().toLowerCase();
+    const dbNameSlug = toUrlSlug(outlet.name || '');
+    return (
+      dbSlug === decoded ||
+      (slugified !== '' && (toUrlSlug(dbSlug) === slugified || dbNameSlug === slugified)) ||
+      (outlet.id || '').toLowerCase() === decoded
+    );
+  });
+}
+
+export function extractMapEmbedSrc(raw: string | null | undefined): string | null {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return null;
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+
+  const srcMatch = trimmed.match(/src\s*=\s*["']([^"']+)["']/i);
+  const candidate = srcMatch?.[1]?.trim() || '';
+  return /^https?:\/\//i.test(candidate) ? candidate : null;
+}
+
+export function outletDirectionsUrl(outlet: Pick<Outlet, 'name' | 'address'>): string {
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${outlet.name} ${outlet.address || ''}`)}`;
+}
+
 export function resolveOrderItems(
   cartItems: Array<{ id: string; quantity: number }>,
   menuItems: MenuItem[],

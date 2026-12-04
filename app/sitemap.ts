@@ -1,5 +1,6 @@
 import type { MetadataRoute } from 'next';
 import { createClient } from '@supabase/supabase-js';
+import { outletUrlSlug } from '@/lib/order';
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = 'https://svargadimsum.com';
@@ -8,10 +9,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
   const supabase = createClient(supabaseUrl, supabaseKey);
 
-  const { data: outlets } = await supabase.from('outlets').select('slug').eq('is_active', true);
+  const { data: outlets } = await supabase.from('outlets').select('id, slug, name').eq('is_active', true);
 
   const outletRoutes = (outlets || []).map((outlet) => ({
-    url: `${baseUrl}/outlet/${outlet.slug}`,
+    url: `${baseUrl}/outlet/${outletUrlSlug(outlet)}`,
     lastModified: new Date(),
     changeFrequency: 'weekly' as const,
     priority: 0.8,

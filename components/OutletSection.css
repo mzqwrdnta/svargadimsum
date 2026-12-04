@@ -1,0 +1,132 @@
+.home-outlet-section {
+  padding: 5.5rem 5%;
+  background:
+    radial-gradient(ellipse at 92% 12%, rgba(255, 214, 180, 0.24), transparent 28rem),
+    #fffaf5;
+  border-top: 1px solid #f2e8df;
+  border-bottom: 1px solid #f2e8df;
+}
+
+.home-outlet-inner {
+  max-width: 1200px;
+  margin: 0 auto;
+}
+
+.home-outlet-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1.5rem;
+  margin-bottom: 2.5rem;
+  flex-wrap: wrap;
+}
+
+.home-outlet-kicker {
+  color: #FF6B35;
+  text-transform: uppercase;
+  letter-spacing: 3px;
+  font-size: 0.85rem;
+  font-weight: 800;
+  margin-bottom: 0.65rem;
+}
+
+.home-outlet-header h2 {
+  font-size: clamp(2rem, 4.2vw, 2.85rem);
+  color: #2B1717;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1.12;
+  margin: 0 0 0.6rem;
+}
+
+.home-outlet-subtitle {
+  color: #6b5e57;
+  font-size: 1rem;
+  line-height: 1.6;
+  max-width: 540px;
+  margin: 0;
+}
+
+.home-outlet-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.home-outlet-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.55rem 0.9rem;
+  border-radius: 999px;
+  background: #fff;
+  border: 1px solid #eedfd4;
+  color: #56463e;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.home-outlet-count i {
+  color: #FF6B35;
+}
+
+.home-outlet-all-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.72rem 1.35rem;
+  border-radius: 999px;
+  background: #2B1717;
+  color: #fff;
+  font-size: 0.88rem;
+  font-weight: 700;
+  text-decoration: none;
+  transition: background 180ms ease, transform 180ms ease;
+}
+
+.home-outlet-all-btn:hover {
+  background: #462626;
+  transform: translateY(-2px);
+}
+
+.home-outlet-all-btn:focus-visible {
+  outline: 3px solid #ffad76;
+  outline-offset: 3px;
+}
+
+.home-outlet-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr));
+  gap: 1.4rem;
+  align-items: stretch;
+}
+
+.home-outlet-empty {
+  padding: 2.5rem 1.5rem;
+  border-radius: 22px;
+  border: 1px solid #efe3d9;
+  background: #fff;
+  text-align: center;
+  color: #6b5e57;
+}
+
+.home-outlet-empty p {
+  margin: 0 0 1rem;
+}
+
+.home-outlet-empty a {
+  color: #b95735;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+@media (max-width: 768px) {
+  .home-outlet-section {
+    padding: 4rem 5%;
+  }
+
+  .home-outlet-header {
+    margin-bottom: 1.75rem;
+  }
+}
